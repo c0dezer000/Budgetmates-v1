@@ -1,0 +1,133 @@
+# Checks that run the PR's own code, with a read-only token.
+# Required by the branch ruleset as "check" and "gitleaks".
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    outputs:
+      mobile: ${{ steps.read.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        run: node -p "'mobile='+ (require('./.agents/policy.json').profile==='mobile-finance-v1')" >> "$GITHUB_OUTPUT"
+
+  mobile-android:
+    needs: profile
+    if: needs.profile.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: cd apps/mobile && flutter pub get && flutter build apk --debug
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: cd apps/mobile && flutter test integration_test -d emulator-5554
+
+  mobile-ios:
+    needs: profile
+    if: needs.profile.outputs.mobile == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: cd apps/mobile && flutter pub get && flutter build ios --simulator --debug
+
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - if: hashFiles('**/pubspec.yaml') != ''
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Disposable database for mobile finance integration
+        if: hashFiles('database/prisma/schema.prisma') != ''
+        run: |
+          if node -e "process.exit(require('./.agents/policy.json').profile==='mobile-finance-v1'?0:1)"; then
+            docker run -d --name aiw-db -e POSTGRES_PASSWORD=fixture -e POSTGRES_DB=fixture -p 127.0.0.1:5432:5432 postgres:16
+            for n in {1..30}; do docker exec aiw-db pg_isready -U postgres && break || sleep 1; done
+            docker exec aiw-db pg_isready -U postgres
+            echo 'DATABASE_URL=postgresql://postgres:fixture@127.0.0.1:5432/fixture' >> "$GITHUB_ENV"
+          fi
+      # Other stacks get their tools when the project has their files; their commands are in the checks.
+      - if: hashFiles('pyproject.toml', 'requirements.txt', 'requirements-dev.txt', 'manage.py') != ''
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - if: hashFiles('composer.json') != ''
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - if: hashFiles('go.mod') != ''
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Install dependencies
+        run: |
+          if [ -f pnpm-lock.yaml ]; then corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then corepack enable && yarn install --frozen-lockfile
+          elif [ -f package-lock.json ]; then npm ci
+          elif [ -f package.json ]; then npm install --no-audit --no-fund
+          fi
+      - name: Agent files match their role specs
+        run: node .agents/build-agents.mjs . --check
+      - name: Workflow and page maps are valid and linked
+        run: if [ -d docs/maps ]; then node .agents/bin/maps.mjs check; fi
+      - name: Design lint on changed UI files
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          files=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD -- '*.tsx' '*.jsx' '*.vue' '*.svelte' '*.css' '*.scss' || true)
+          if [ -n "$files" ]; then node .agents/bin/design-lint.mjs $files; fi
+      - name: Guards on changed files (lint, types, leftovers, dead code, unused functions, packages)
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          node .agents/bin/guards.mjs --changed --base "origin/${{ github.base_ref }}" --show 20
+      - name: Project checks (fitted to this project's stack; see .agents/policy.json "workflow")
+        run: node .agents/bin/checks.mjs
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+      - name: Scan for secrets
+        run: gitleaks git --redact --verbose --exit-code 1

@@ -156,6 +156,30 @@ void main() {
       final link = again.plan.journal.correctionOf('b')!;
       expect((link.corrects, link.cash), ('b', -50000));
     });
+    test('reminders and app lock come back the same', () {
+      final next = sample().copy(
+        prefs: const Preferences(remind: {3, 0}, remindAt: 1110, lock: true),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.prefs.remind, {0, 3});
+      expect((again.prefs.remindAt, again.prefs.lock), (1110, true));
+    });
+    test('records from before reminders open with both off', () {
+      final old = open()..save(sample());
+      for (final c in ['remind', 'remind_at', 'app_lock']) {
+        old.db.execute('ALTER TABLE settings DROP COLUMN $c');
+      }
+      old.db.userVersion = 1;
+      old.close();
+      final again = open().read()!;
+      expect(again.sameAs(sample()), isTrue);
+      expect(again.prefs.remind, isEmpty);
+      expect(again.prefs.lock, isFalse);
+    });
     test('names, amounts and SQL cannot be read from the file', () {
       open()
         ..save(sample())

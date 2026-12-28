@@ -15,21 +15,55 @@ final class Goal {
   Goal remove() => Goal(id, name, target, day, removed: true);
 }
 
+/// Choices about reminders and privacy.
+final class Preferences {
+  /// How many days before a bill to remind. Empty means off.
+  final Set<int> remind;
+
+  /// Minutes after midnight in Manila.
+  final int remindAt;
+  final bool lock;
+  const Preferences({
+    this.remind = const {},
+    this.remindAt = 540,
+    this.lock = false,
+  });
+  Preferences copy({Set<int>? remind, int? remindAt, bool? lock}) =>
+      Preferences(
+        remind: remind ?? this.remind,
+        remindAt: remindAt ?? this.remindAt,
+        lock: lock ?? this.lock,
+      );
+}
+
 /// Everything one person has saved.
 final class Records {
   final String name;
   final Plan plan;
   final List<Goal> goals;
+  final Preferences prefs;
 
   /// The untouched text of the first app version's plan, if it was moved.
   final String? original;
-  const Records(this.name, this.plan, {this.goals = const [], this.original});
+  const Records(
+    this.name,
+    this.plan, {
+    this.goals = const [],
+    this.prefs = const Preferences(),
+    this.original,
+  });
 
   /// Changes one part and keeps the rest.
-  Records copy({String? name, Plan? plan, List<Goal>? goals}) => Records(
+  Records copy({
+    String? name,
+    Plan? plan,
+    List<Goal>? goals,
+    Preferences? prefs,
+  }) => Records(
     name ?? this.name,
     plan ?? this.plan,
     goals: goals ?? this.goals,
+    prefs: prefs ?? this.prefs,
     original: original,
   );
 
@@ -43,6 +77,9 @@ final class Records {
         plan.buffer,
         plan.nextPayday?.toString(),
         original,
+        ([...prefs.remind]..sort()).join(','),
+        prefs.remindAt,
+        prefs.lock ? 1 : 0,
       ],
     ],
     'schedules': [
@@ -148,6 +185,13 @@ const _versions = [
     BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
   CREATE TRIGGER lines_kept BEFORE DELETE ON lines
     BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
+  ''',
+  '''
+  ALTER TABLE settings ADD COLUMN remind TEXT NOT NULL DEFAULT '';
+  ALTER TABLE settings ADD COLUMN remind_at INTEGER NOT NULL DEFAULT 540
+    CHECK (remind_at BETWEEN 0 AND 1439);
+  ALTER TABLE settings ADD COLUMN app_lock INTEGER NOT NULL DEFAULT 0
+    CHECK (app_lock IN (0, 1));
   ''',
 ];
 
@@ -290,6 +334,14 @@ final class RecordFile {
             ),
         ],
         original: s[5] as String?,
+        prefs: Preferences(
+          remind: {
+            for (final d in (s[6]! as String).split(','))
+              if (d.isNotEmpty) int.parse(d),
+          },
+          remindAt: s[7]! as int,
+          lock: s[8] == 1,
+        ),
       );
     } on Object catch (_) {
       // Never show totals from records that do not make sense.

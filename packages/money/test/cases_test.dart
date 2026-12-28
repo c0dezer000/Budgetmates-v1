@@ -143,6 +143,17 @@ Json answer(Json c, Plan p, Day today) {
                   ['${d.day}', d.opening, d.lowest, d.closing],
               ],
       });
+    case 'reminders':
+      facts['reminders'] = [
+        for (final r in billReminders(p, today, {
+          ...(c['days'] as List).cast<int>(),
+        }, Day.parse(c['until'] as String)))
+          [
+            '${r.day}',
+            '${r.due}',
+            [for (final b in r.bills) b.id],
+          ],
+      ];
     case 'calendar':
       final m = calendarMonth(p, today, Day.parse(c['month'] as String));
       final byDay = {for (final d in m.days) '${d.day}': d};
@@ -202,7 +213,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 6));
+  test('case files are found', () => expect(files.length, 7));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

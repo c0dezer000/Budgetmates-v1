@@ -9,4 +9,5 @@ export 'src/money.dart';
 export 'src/plan.dart';
 export 'src/purchase.dart';
 export 'src/savings.dart';
+export 'src/reminders.dart';
 export 'src/schedule.dart';

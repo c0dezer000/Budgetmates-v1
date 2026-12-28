@@ -34,6 +34,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.2 Cash by date on Home (H01 in part, H02) | Done, version 0.6.0. Home draws cash by date. The breakdown switches between today, until payday and the month, lists every date with what is due and left, and names the first bill that breaks the buffer. Each row opens its bill or pay. Not checked on a phone |
 | 2.3 Activity search and correction (T01, T02, T05 in part) | Done, version 0.7.0. Search by name, amount or date, filters by kind and date, entries grouped by day, and a way to correct an entry. Not checked on a phone |
 | 2.4 Planner calendar (P01 in part) | Done, version 0.8.0. Planner switches between the list and a month calendar. Each day shows bills, pay and days below the buffer. Tapping a day shows cash before and after, what is due, what was recorded, and a button to add a bill on that date. Not checked on a phone |
+| 2.5 Bill reminders and app lock (A03, H07 and X09 in part) | Done, version 0.9.0. Both start off and are under Plan settings. Real notifications and the real fingerprint prompt have not been tried on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -104,6 +105,17 @@ How the calendar works:
 - Overdue bills count today. Late pay stays on its own day and is not in the cash until recorded.
 - Cash is left blank after the last date it can be known, and the screen says which pay is missing.
 - It goes back to the month of the first entry and 24 months ahead. Contributions come in Phase 5 and deliveries in Phase 6.
+
+How reminders and the lock work:
+
+- Packages: flutter_local_notifications 23.2.0 and local_auth 3.0.4. The first needs compileSdk 37 and desugaring. The second needs FlutterFragmentActivity and an AppCompat theme.
+- The app hands the phone the next 60 reminders and replaces them after every save, on opening and when the date changes. They are set again after a restart. They are inexact on purpose, so no exact alarm permission is needed.
+- Reminders never hold amounts. With app lock on they also leave out bill names. Overdue bills have no reminder.
+- The lock uses the phone's own fingerprint, face or screen lock. Budgetmates has no PIN. It locks each time the app goes to the back, and covers open forms without losing what was typed.
+- If the phone's screen lock is removed while app lock is on, the app stays locked until one is set again.
+- With app lock on, the recent apps view is hidden. Below Android 13 this also blocks screenshots.
+- The database is now version 2. An older app version refuses to open it, and changes nothing.
+- Still to do: the inbox (H07) with unread, snooze and review.
 
 ## Design differences that remain
 

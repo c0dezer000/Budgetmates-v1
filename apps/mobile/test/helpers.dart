@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:budgetmates/data/records.dart';
 import 'package:budgetmates/format.dart';
+import 'package:budgetmates/phone.dart';
 import 'package:budgetmates_money/budgetmates_money.dart';
 
 /// Keeps records in memory. A gate can hold a save open or make it fail.
@@ -22,6 +23,40 @@ class MemoryRecords implements RecordStore {
 
   @override
   Future<void> erase() async => value = null;
+}
+
+/// A phone whose answers the test chooses.
+class FakePhone implements Phone {
+  bool allowed = true, granted = true, broken = false;
+  List<Alert> alerts = [];
+  int sets = 0;
+  bool? previewHidden;
+
+  /// The answers to give, in order. The last one repeats.
+  List<Unlock> answers = [Unlock.done];
+  Completer<void>? prompt;
+  int prompts = 0;
+  @override
+  Future<bool> alertsAllowed() async => allowed;
+  @override
+  Future<bool> askForAlerts() async => allowed = granted;
+  @override
+  Future<void> setAlerts(List<Alert> next) async {
+    sets++;
+    if (broken) throw StateError('alarms');
+    alerts = next;
+  }
+
+  @override
+  Future<Unlock> unlock(String why) async {
+    prompts++;
+    final answer = answers.length > 1 ? answers.removeAt(0) : answers.single;
+    await prompt?.future;
+    return answer;
+  }
+
+  @override
+  Future<void> hidePreview(bool hide) async => previewHidden = hide;
 }
 
 Schedule bill(String name, int amount, int inDays) => Schedule(

@@ -34,7 +34,10 @@ enum Often {
 class Setup extends StatefulWidget {
   final Records? current;
   final SaveRecords save;
-  const Setup(this.save, {this.current, super.key});
+
+  /// Opens the reminder and lock choices.
+  final VoidCallback? more;
+  const Setup(this.save, {this.current, this.more, super.key});
   @override
   State<Setup> createState() => _SetupState();
 }
@@ -330,6 +333,13 @@ class _SetupState extends State<Setup> {
           onPressed: saving ? null : submit,
           child: Text(old == null ? 'Create personal plan' : 'Save changes'),
         ),
+        if (widget.more != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: widget.more,
+            child: const Text('Reminders and app lock'),
+          ),
+        ],
       ],
     ],
   );

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:budgetmates_money/budgetmates_money.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
 import 'activity.dart';
@@ -11,26 +12,36 @@ import 'data/record_book.dart';
 import 'data/records.dart';
 import 'format.dart';
 import 'forms.dart';
+import 'phone.dart';
+import 'privacy.dart';
+import 'reminders.dart';
 import 'style.dart';
 
-void main() => runApp(Budgetmates(store: DeviceRecords()));
+void main() =>
+    runApp(Budgetmates(store: DeviceRecords(), phone: DevicePhone()));
 
 class Budgetmates extends StatelessWidget {
   final RecordStore store;
-  const Budgetmates({required this.store, super.key});
+  final Phone phone;
+  const Budgetmates({
+    required this.store,
+    this.phone = const NoPhone(),
+    super.key,
+  });
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Budgetmates',
     debugShowCheckedModeBanner: false,
     theme: theme(Brightness.light),
     darkTheme: theme(Brightness.dark),
-    home: Payday(store: store),
+    home: Payday(store: store, phone: phone),
   );
 }
 
 class Payday extends StatefulWidget {
   final RecordStore store;
-  const Payday({required this.store, super.key});
+  final Phone phone;
+  const Payday({required this.store, this.phone = const NoPhone(), super.key});
   @override
   State<Payday> createState() => _PaydayState();
 }
@@ -58,18 +69,124 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   }
 
   void refresh() {
-    if (mounted && clock != today()) setState(() => clock = today());
+    if (mounted && clock != today()) {
+      setState(() => clock = today());
+      applyChoices();
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) refresh();
+    switch (state) {
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        // The phone's own PIN screen also sends the app to the back.
+        if (!asking && lock()) askOnReturn = true;
+      case AppLifecycleState.resumed:
+        refresh();
+        if (askOnReturn) unlock();
+      default:
+    }
   }
+
+  /// The lock screen, while the app is locked.
+  Route<void>? locked;
+
+  /// Nothing is drawn before the first unlock, not even behind the lock.
+  bool opened = false;
+  bool asking = false, askOnReturn = false;
+  final lockProblem = ValueNotifier<String?>(null);
+
+  /// Covers the app when app lock is on. False when there is nothing to do.
+  bool lock() {
+    if (locked != null || records?.prefs.lock != true) return false;
+    FocusManager.instance.primaryFocus?.unfocus();
+    lockProblem.value = null;
+    Navigator.of(context).push(locked = LockScreen.route(lockProblem, unlock));
+    return true;
+  }
+
+  Future<void> unlock() async {
+    if (asking || locked == null) return;
+    askOnReturn = false;
+    lockProblem.value = null;
+    final result = await ask('Unlock Budgetmates');
+    if (!mounted) return;
+    lockProblem.value = unlockProblem(result);
+    final cover = locked;
+    if (result != Unlock.done || cover == null) return;
+    setState(() {
+      opened = true;
+      locked = null;
+    });
+    Navigator.of(context).removeRoute(cover);
+  }
+
+  /// Asks the phone, and locks if the person left without confirming.
+  Future<Unlock> ask(String why) async {
+    if (asking) return Unlock.cancelled;
+    asking = true;
+    try {
+      return await widget.phone.unlock(why);
+    } catch (_) {
+      return Unlock.failed;
+    } finally {
+      asking = false;
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (mounted &&
+          (state == AppLifecycleState.hidden ||
+              state == AppLifecycleState.paused)) {
+        lock();
+      }
+    }
+  }
+
+  List<Alert>? _alerts;
+  Future<void> _phoneWork = Future.value();
+
+  /// Gives the phone the current reminders and privacy choice.
+  void applyChoices() {
+    final r = records;
+    final next = r == null ? <Alert>[] : alertsFor(r, DateTime.now());
+    final hide = r?.prefs.lock ?? false;
+    _phoneWork = _phoneWork.then((_) async {
+      try {
+        await widget.phone.hidePreview(hide);
+      } catch (_) {
+        // The lock itself still works.
+      }
+      if (listEquals(next, _alerts)) return;
+      try {
+        await widget.phone.setAlerts(next);
+        _alerts = next;
+      } catch (_) {
+        _alerts = null;
+        if (mounted && next.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Reminders could not be set. Open the app again to retry.',
+              ),
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  void phoneOptions() => sheet(
+    PhoneOptions(
+      current: r.prefs,
+      save: save,
+      phone: widget.phone,
+      confirm: ask,
+    ),
+  );
 
   @override
   void dispose() {
     timer.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    lockProblem.dispose();
     super.dispose();
   }
 
@@ -86,7 +203,16 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       records = null;
       problem = e is RecordsProblem ? e.message : null;
     }
-    if (mounted) setState(() => loading = false);
+    if (!mounted) return;
+    if (!failed) {
+      applyChoices();
+      if (records?.prefs.lock != true) opened = true;
+    }
+    setState(() => loading = false);
+    if (!failed && !opened) {
+      lock();
+      await unlock();
+    }
   }
 
   Future<bool> save(Records Function(Records? now) next) => change(next);
@@ -106,6 +232,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             hidden = false;
           }
         });
+        applyChoices();
       }
       return true;
     } catch (_) {
@@ -175,7 +302,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   }
 
   void settings() {
-    if (shown('change your plan')) sheet(Setup(save, current: r));
+    if (shown('change your plan')) {
+      sheet(Setup(save, current: r, more: phoneOptions));
+    }
   }
 
   void correctCash() {
@@ -972,6 +1101,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final active = records != null;
+    // Locked since the start: nothing of the plan exists on screen yet.
+    if (active && !opened) return const Scaffold();
     return Scaffold(
       body: SafeArea(
         child: Center(

@@ -1,0 +1,118 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:local_auth/local_auth.dart';
+import 'package:timezone/timezone.dart' as tz;
+
+/// A notification the phone shows later.
+typedef Alert = ({DateTime at, String title, String body});
+
+/// How an unlock request ended.
+enum Unlock { done, cancelled, noScreenLock, tooManyTries, failed }
+
+/// What the app asks of the phone. Tests use one that only pretends.
+abstract interface class Phone {
+  Future<bool> alertsAllowed();
+
+  /// Shows the phone's permission question when it is needed.
+  Future<bool> askForAlerts();
+
+  /// Replaces every waiting alert.
+  Future<void> setAlerts(List<Alert> next);
+
+  /// Asks for the phone's own fingerprint, face or screen lock.
+  Future<Unlock> unlock(String why);
+
+  /// Keeps the screen out of the recent apps view.
+  Future<void> hidePreview(bool hide);
+}
+
+/// Used when no phone is given. It never unlocks anything.
+final class NoPhone implements Phone {
+  const NoPhone();
+  @override
+  Future<bool> alertsAllowed() async => false;
+  @override
+  Future<bool> askForAlerts() async => false;
+  @override
+  Future<void> setAlerts(List<Alert> next) async {}
+  @override
+  Future<Unlock> unlock(String why) async => Unlock.failed;
+  @override
+  Future<void> hidePreview(bool hide) async {}
+}
+
+final class DevicePhone implements Phone {
+  static const _privacy = MethodChannel('ph.budgetmates.app/privacy');
+  final _alerts = FlutterLocalNotificationsPlugin();
+  final _auth = LocalAuthentication();
+  Future<void>? _started;
+
+  Future<AndroidFlutterLocalNotificationsPlugin?> _ready() async {
+    await (_started ??= _alerts.initialize(
+      settings: const InitializationSettings(
+        android: AndroidInitializationSettings('ic_notification'),
+      ),
+    ));
+    return _alerts
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+  }
+
+  @override
+  Future<bool> alertsAllowed() async =>
+      await (await _ready())?.areNotificationsEnabled() ?? false;
+
+  @override
+  Future<bool> askForAlerts() async =>
+      await (await _ready())?.requestNotificationsPermission() ?? false;
+
+  @override
+  Future<void> setAlerts(List<Alert> next) async {
+    await _ready();
+    await _alerts.cancelAll();
+    for (final (i, a) in next.indexed) {
+      await _alerts.zonedSchedule(
+        id: i,
+        title: a.title,
+        body: a.body,
+        scheduledDate: tz.TZDateTime.from(a.at, tz.UTC),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'bills',
+            'Bill reminders',
+            channelDescription: 'Reminders before a bill is due',
+            visibility: NotificationVisibility.private,
+          ),
+        ),
+        // Exact alarms need a permission that Google limits to clock apps.
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
+
+  @override
+  Future<Unlock> unlock(String why) async {
+    try {
+      return await _auth.authenticate(localizedReason: why)
+          ? Unlock.done
+          : Unlock.cancelled;
+    } on LocalAuthException catch (e) {
+      return switch (e.code) {
+        LocalAuthExceptionCode.userCanceled ||
+        LocalAuthExceptionCode.systemCanceled ||
+        LocalAuthExceptionCode.timeout => Unlock.cancelled,
+        LocalAuthExceptionCode.noCredentialsSet => Unlock.noScreenLock,
+        LocalAuthExceptionCode.temporaryLockout ||
+        LocalAuthExceptionCode.biometricLockout => Unlock.tooManyTries,
+        _ => Unlock.failed,
+      };
+    } on PlatformException {
+      return Unlock.failed;
+    }
+  }
+
+  @override
+  Future<void> hidePreview(bool hide) =>
+      _privacy.invokeMethod<void>('hidePreview', hide);
+}

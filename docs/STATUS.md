@@ -21,10 +21,17 @@ The Flutter app has still never been built, analyzed or tested.
 
 1. Install Git, Node 24 or later, Flutter (3.50.4 was the current stable version) and Android Studio. The owner accepts the Android licences. `flutter doctor` must show no Android problems.
 2. Clone with `git clone -c core.autocrlf=false <repository URL>`, so line endings stay as committed.
-3. Switch to `phase0/handover`. It contains all work so far.
+3. Switch to `phase0/join-history`. It contains all work so far.
 4. Set the Git name and email for this repository. A clone does not carry them.
 5. Run `npm ci --ignore-scripts`, then `npm audit`, `npm test`, and `npm test`, `npm run lint` and `npm run typecheck` with `-w @budgetmates/api`. Expect 0 warnings, 14 engine tests and 1 API test passing.
 6. Read BUILD-PLAN.md, including the decisions at the end, then start 0.4.
+
+## GitHub
+
+- Repository: https://github.com/c0dezer000/Budgetmates-v1
+- Its old `main` held only AI Workspace files. `phase0/join-history` joins that history (last commit ff28bb3) and keeps only Budgetmates files. The old files stay in history.
+- The rule on `main` requires a pull request and four checks named check, gitleaks, gate/card-and-class and gate/reviews. The workflows behind them belonged to AI Workspace and are gone, so those checks cannot pass. The owner can bypass the rule when merging.
+- In task 0.7, add the new CI, then ask the owner to change the required checks to match it. Until then every pull request into `main` stays blocked without a bypass.
 
 ## Notes for the next tasks
 

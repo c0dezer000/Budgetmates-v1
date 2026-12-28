@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CI gate: the reviews a PR needs (by change class and by the paths it touches)
 // have all posted a "success" commit status, e.g. review/qa.
-// Runs on pull_request_target and on status events, from the default branch.
+// Runs on pull_request and on status events, always as it is on the default branch.
 // Posts commit status "gate/reviews" on the PR head.
 import {strict,independent} from '../lib/mobile.mjs';
 import { fileURLToPath } from 'node:url';

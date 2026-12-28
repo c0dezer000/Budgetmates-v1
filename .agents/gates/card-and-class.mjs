@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // CI gate: every PR names its card, stays inside the card's "Files in scope",
 // and carries a change class at or above the minimum its files require.
-// Runs on pull_request_target from the default branch, so a PR can't edit this
-// script to pass. It reads PR metadata through the API and never runs PR code.
+// gates.yml takes this script from the default branch, so a PR can't edit it
+// to pass. It reads PR metadata through the API and never runs PR code.
 // Posts commit status "gate/card-and-class" on the PR head.
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';

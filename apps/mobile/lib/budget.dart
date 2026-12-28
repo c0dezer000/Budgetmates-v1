@@ -32,7 +32,7 @@ class Item {
   const Item(this.kind,this.title,this.amount,this.day,{this.voided=false,this.billIndex});
   Item reverse()=>Item(kind,title,amount,day,voided:true,billIndex:billIndex);
   Map<String,dynamic> toJson()=>{'kind':kind.name,'title':title,'amount':amount,'day':day.toIso8601String(),'voided':voided,'billIndex':billIndex};
-  factory Item.read(Map<String,dynamic> m)=>Item(Kind.values.byName(m['kind']),m['title'],m['amount'],DateTime.parse(m['day']),voided:m['voided'],billIndex:m['billIndex']);
+  factory Item.read(Map<String,dynamic> m)=>Item(Kind.values.byName(m['kind'] as String),m['title'] as String,m['amount'] as int,DateTime.parse(m['day'] as String),voided:m['voided'] as bool,billIndex:m['billIndex'] as int?);
 }
 
 class Budget {
@@ -70,8 +70,8 @@ class Budget {
   }
   String encode()=>jsonEncode({'v':1,'name':name,'opening':opening,'buffer':buffer,'payday':payday.toIso8601String(),'items':items});
   factory Budget.decode(String raw){
-    final m=jsonDecode(raw);
+    final m=jsonDecode(raw) as Map<String,dynamic>;
     if(m['v']!=1)throw const FormatException('Unsupported plan version');
-    return Budget(m['name'],m['opening'],m['buffer'],DateTime.parse(m['payday']),(m['items'] as List).map((e)=>Item.read(e)).toList());
+    return Budget(m['name'] as String,m['opening'] as int,m['buffer'] as int,DateTime.parse(m['payday'] as String),(m['items'] as List<dynamic>).map((e)=>Item.read(e as Map<String,dynamic>)).toList());
   }
 }

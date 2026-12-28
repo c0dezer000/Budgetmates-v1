@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'budget.dart';
 import 'forms.dart';
 import 'style.dart';
@@ -54,10 +54,12 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     saving=true;
     try{
       await widget.store.write(next);
-      if(mounted)setState((){
+      if(mounted) {
+        setState((){
         plan=next;
         if(next==null){tab=0;hidden=false;}
       });
+      }
       return true;
     }catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Unable to save on this device. Try again.')));

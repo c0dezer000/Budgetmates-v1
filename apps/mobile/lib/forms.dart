@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'budget.dart';
 import 'style.dart';
 
@@ -107,6 +107,8 @@ class _EntryState extends State<EntryForm> {
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       space,FilledButton(onPressed:busy?null:()async{
         if(k==null){Navigator.pop(context);return;}
+        // Read the field now: the value from the last build can be out of date.
+        final price=cents(amount.text);
         if(price==null||price<=0||title.text.trim().isEmpty||(scheduled&&date==null)){
           setState(()=>error='Enter a name, positive amount and any required date.');return;
         }

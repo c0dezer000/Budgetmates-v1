@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 const teal=Color(0xff006b60), ink=Color(0xff102c30), mint=Color(0xffcefae3);
 const mist=Color(0xfff5f8f6), muted=Color(0xff536769);
 const space=SizedBox(height:16);

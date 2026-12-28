@@ -1,16 +1,25 @@
-name: payday_fixture
+name: budgetmates
+description: A Philippine money planner that shows what is safe to spend until payday.
 publish_to: none
+version: 0.1.0+1
+
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
 dependencies:
-  flutter_secure_storage: ^9.2.4
   flutter:
     sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  material_ui: ^1.1.0
+
 dev_dependencies:
+  flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
   integration_test:
     sdk: flutter
+
 flutter:
   uses-material-design: true
   assets:

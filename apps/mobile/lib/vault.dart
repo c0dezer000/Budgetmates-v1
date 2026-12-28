@@ -9,6 +9,8 @@ abstract class PlanStore {
 class DeviceStore implements PlanStore {
   static const key='budgetmates.personal.v1';
   final storage=const FlutterSecureStorage(
+    // A reset would silently erase the plan, or later the database key.
+    aOptions: AndroidOptions(resetOnError:false),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
   );
   @override

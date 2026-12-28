@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:payday_fixture/main.dart';
-import 'package:payday_fixture/vault.dart';
-import 'package:payday_fixture/budget.dart';
+import 'package:budgetmates/main.dart';
+import 'package:budgetmates/vault.dart';
+import 'package:budgetmates/budget.dart';
+import 'package:budgetmates/style.dart';
 
 class Memory implements PlanStore {
   Budget? value;
@@ -41,6 +42,9 @@ void main(){
     expect(loaded.reverse(loaded.ledger.first).cash,b.cash);
   });
   testWidgets('new installation contains no sample account',(tester)async{
+    tester.view.physicalSize=const Size(390,844);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(Budgetmates(store:Memory()));
     await tester.pumpAndSettle();
     expect(find.text('Set up my budget'),findsOneWidget);
@@ -54,7 +58,7 @@ void main(){
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final store=Memory(sample());
-        await tester.pumpWidget(MaterialApp(theme:ThemeData(brightness:mode),
+        await tester.pumpWidget(MaterialApp(theme:theme(mode),
           builder:(c,child)=>MediaQuery(data:MediaQuery.of(c).copyWith(disableAnimations:true,textScaler:const TextScaler.linear(1.4)),child:child!),
           home:Payday(store:store)));
         await tester.pumpAndSettle();

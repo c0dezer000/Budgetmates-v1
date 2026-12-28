@@ -1,0 +1,6 @@
+{
+ "name":"@budgetmates/financial-engine","version":"0.1.0","private":true,"type":"module",
+ "exports":"./ledger.mjs",
+ "scripts":{"test":"node --test test.mjs","lint":"node --check ledger.mjs","build":"tsc --allowJs --declaration --emitDeclarationOnly --module nodenext --target es2022 --outDir dist ledger.mjs","typecheck":"tsc --allowJs --checkJs --noEmit --module nodenext --target es2022 ledger.mjs"},
+ "devDependencies":{"typescript":"^5.8.3","@types/node":"^22.0.0"}
+}

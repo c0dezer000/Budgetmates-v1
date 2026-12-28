@@ -1,1 +1,0 @@
-Playwright 1.57.0 Babel bundle. Adapted for standalone parsing by replacing the JSX runtime path lookup with __filename. No JSX execution.

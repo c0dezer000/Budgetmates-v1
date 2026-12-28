@@ -1,0 +1,24 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+// Initial design only. No migration has been applied.
+model JournalEntry {
+  id String @id @default(uuid())
+  spaceId String
+  requestId String
+  createdAt DateTime @default(now())
+  postings Posting[]
+  @@unique([spaceId, requestId])
+}
+model Posting {
+  id String @id @default(uuid())
+  journalId String
+  journal JournalEntry @relation(fields: [journalId], references: [id])
+  accountId String
+  amountCentavos BigInt
+  @@index([journalId])
+}

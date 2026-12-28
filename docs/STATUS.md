@@ -63,6 +63,6 @@ Not tested: database/rehearsal.sql, which needs PostgreSQL (Release 2).
 
 ## Decisions
 
-See the end of BUILD-PLAN.md. The owner pushes to GitHub by hand.
+See the end of BUILD-PLAN.md. The owner pushes to GitHub by hand. The latest decision keeps Release 1 offline and adds receipt photos to Phase 2.
 
 The owner wants the project completed without unnecessary stops. The lead engineer proposed one Codex review at the end of Phase 0 instead of one per task. The owner has not confirmed this.

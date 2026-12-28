@@ -90,3 +90,11 @@ Changed by the owner:
 9. The owner already has a GitHub repository and pushes to it by hand. Do not create a repository, add a remote or push.
 10. Replace the AI Workspace files on the GitHub `main` branch with Budgetmates and keep the old history. No force push.
 11. Use VS Code with the Android command-line tools and Java, without Android Studio. This replaces the Android Studio part of decision 8.
+12. The v3 handoff (28 December 2026) is a feature list, not a new order of work. This plan still wins where they differ. Release 1 stays offline, with no account or server, and the money rules stay in the Dart package on the phone. Every new v3 item has a phase in SCREEN-MAP.md.
+13. Phase 2 adds receipt photos that stay on the phone:
+    - Take a photo or pick one from the gallery, retake it, add several, attach them to an entry, view and delete them.
+    - The app sets no limit on the number of photos. When the phone's storage is full, it says so and keeps the entry.
+    - Photos are encrypted, never uploaded, left out of Android's system backup and included in the app's own encrypted backup.
+    - A photo never creates or changes an entry. Deleting a photo keeps the entry.
+    - If camera permission is refused, the gallery and manual entry still work.
+    - Reading text from photos, matching duplicates and batch import stay in Phase 6.

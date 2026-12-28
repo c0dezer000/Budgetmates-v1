@@ -1,12 +1,14 @@
 # Card, class and review gates.
-# Runs from the default branch (pull_request_target and status events), so a PR
-# can't change these rules to pass them. It never checks out or runs PR code:
-# it reads PR metadata through the API and posts commit statuses that the
-# branch ruleset requires: "gate/card-and-class" and "gate/reviews".
+# The gate scripts are taken from the default branch, so a PR can't change them to
+# pass. A PR that edits this file needs the owner's approval (CODEOWNERS). It never
+# checks out or runs PR code: it reads PR metadata through the API and posts commit
+# statuses that the branch ruleset requires: "gate/card-and-class" and "gate/reviews".
+# (pull_request, not pull_request_target: GitHub blocks that one in public
+# repositories since December 2026. PRs come from branches of this repository.)
 name: gates
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
   status:
 
@@ -22,7 +24,7 @@ concurrency:
 
 jobs:
   card-and-class:
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

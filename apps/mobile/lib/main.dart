@@ -134,7 +134,16 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     sheet(EntryForm(b, kind, save));
   }
 
-  void settings() => sheet(Setup(save, current: b));
+  void settings() {
+    if (hidden) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Show amounts to change your plan.')),
+      );
+      return;
+    }
+    sheet(Setup(save, current: b));
+  }
+
   void explain() => sheet(
     ListView(
       shrinkWrap: true,
@@ -146,7 +155,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         line('Bills before payday', money(-b.reserved)),
         line('Protected buffer', money(-b.buffer)),
         const Divider(),
-        line(b.room < 0 ? 'Buffer gap' : 'Available', money(b.room.abs())),
+        if (b.lowest < 0) line('Cash short', money(-b.lowest)),
+        if (b.room >= 0 || b.buffer > 0)
+          line(b.room < 0 ? 'Buffer gap' : 'Available', money(b.room.abs())),
         space,
         note(
           context,
@@ -341,6 +352,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                     child: Text(
                       stale
                           ? 'Payday reached'
+                          : b.lowest < 0
+                          ? 'Cash short'
                           : b.room < 0
                           ? 'Buffer gap'
                           : 'Safe to spend',
@@ -365,7 +378,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    stale ? 'Update plan' : money(b.room.abs()),
+                    stale
+                        ? 'Update plan'
+                        : money(b.lowest < 0 ? -b.lowest : b.room.abs()),
                     style: const TextStyle(
                       fontSize: 42,
                       fontWeight: FontWeight.w800,

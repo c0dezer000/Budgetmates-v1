@@ -122,6 +122,10 @@ class Budget {
       .where((i) => i.day.isBefore(payday))
       .fold<int>(0, (n, i) => n + i.amount);
   int get room => cash - buffer - reserved;
+
+  /// Cash left once every bill before payday is paid. Below zero is a real
+  /// shortfall, which is not the same as dipping into the buffer.
+  int get lowest => cash - reserved;
   bool expired(DateTime day) => !payday.isAfter(day);
   DateTime? breach(int quote, DateTime day) {
     var left = cash - buffer - quote;
@@ -145,7 +149,7 @@ class Budget {
   factory Budget.decode(String raw) {
     final m = jsonDecode(raw) as Map<String, dynamic>;
     if (m['v'] != 1) throw const FormatException('Unsupported plan version');
-    return Budget(
+    final plan = Budget(
       m['name'] as String,
       m['opening'] as int,
       m['buffer'] as int,
@@ -154,5 +158,21 @@ class Budget {
           .map((e) => Item.read(e as Map<String, dynamic>))
           .toList(),
     );
+    if (!plan._sound) throw const FormatException('Damaged plan');
+    return plan;
   }
+
+  /// Catches records that parse but would crash the app or change the totals.
+  bool get _sound =>
+      opening >= 0 &&
+      buffer >= 0 &&
+      items.every((i) {
+        final link = i.billIndex;
+        return i.amount > 0 &&
+            (link == null ||
+                (i.kind == Kind.expense &&
+                    link >= 0 &&
+                    link < items.length &&
+                    items[link].kind == Kind.bill));
+      });
 }

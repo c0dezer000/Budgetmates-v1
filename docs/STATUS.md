@@ -11,8 +11,8 @@ Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owne
 | 0.3 Tools | Done on this PC, without Android Studio: Flutter 3.50.4, Temurin 17, Android platforms 36 and 37, NDK 28.2. The owner accepted the main Android SDK licence only |
 | 0.4 Android folder and app ID | Done. Folder added with `ph.budgetmates.app`. The first debug build succeeds. It runs on the phone |
 | 0.5 Packages and lockfiles | Done. Prisma removed, ESLint 10, secure storage 11.2, material_ui, both lockfiles |
-| 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean, 8 of 8 app tests pass |
-| 0.7 CI file | Written on `phase0/07-ci`. Its steps catch deliberate mistakes locally. Not proven on GitHub until pushed |
+| 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean and all app tests pass |
+| 0.7 CI file | Done. Both jobs, server and app, passed on GitHub in pull request 4. Its steps catch deliberate mistakes locally |
 | 0.8 Run on the owner's phone | Main check passed on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. The owner saw ₱2,450 after a ₱350 expense. Not confirmed on the phone, skipped by the owner: the reversal in Activity, the ₱4,000 purchase, light mode. The reversal and purchase pass in the automated tests. Repeat all three on the phone in Phase 1 |
 
 First test run: 7 of 8 failed. Six found a real bug, where Save used the amount from the last drawn frame instead of the one in the box. That is fixed. One used a wide test window that hid the welcome button, so the test now uses a phone size.
@@ -34,19 +34,21 @@ Seen in drawn screens and on the phone:
 3. Start from `main`, on a new branch for each task.
 4. Set the Git name and email for this repository. A clone does not carry them.
 5. Run `npm ci --ignore-scripts`, then `npm audit`, `npm test`, and `npm test`, `npm run lint` and `npm run typecheck` with `-w @budgetmates/api`. Expect 0 warnings, 14 engine tests and 1 API test passing.
-6. Read BUILD-PLAN.md, including the decisions at the end, then start 0.4.
+6. Read BUILD-PLAN.md, including the decisions at the end, then continue from the table above.
 
 ## GitHub
 
 - Repository: https://github.com/c0dezer000/Budgetmates-v1
 - `main` once held only AI Workspace files. Pull request 3 joined that history (last commit ff28bb3) and keeps only Budgetmates files. The old files stay in history.
 - The rule on `main` requires a pull request and four checks named check, gitleaks, gate/card-and-class and gate/reviews. The workflows behind them belonged to AI Workspace and are gone, so those checks cannot pass. The owner can bypass the rule when merging.
-- In task 0.7, add the new CI, then ask the owner to change the required checks to match it. Until then every pull request into `main` stays blocked without a bypass.
+- The new checks are named server and app. The owner still has to make them the required checks. Until then every pull request into `main` stays blocked without a bypass.
 
 ## Notes for the next tasks
 
 - The phone blocks installs over USB, so the owner installs the app file from the Download folder. The integration test has not run on the phone for the same reason.
-- With a ₱0 buffer, the app calls a real cash shortfall a "Buffer gap". Phase 1 must tell the two apart.
+- Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer. Phase 1 must keep them apart in the new money rules.
+- A damaged plan now shows Retry and is never overwritten. There is still no way to recover it until backup and restore in Phase 2.
+- Release builds are still signed with the debug key. Phase 4 needs a real signing key, kept outside the repository. Never publish a release build before that.
 - The phone test used ₱14,000 cash and a ₱0 buffer, not ₱15,000 and ₱1,000. Both give ₱2,800.
 - Change the due-on-payday rule in Phase 1 with a test first. The current app test expects such bills to be excluded.
 - White cards on Activity, Planner and Goals come at the start of Phase 2.

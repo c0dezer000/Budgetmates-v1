@@ -251,12 +251,17 @@ class _EntryState extends State<EntryForm> {
           if (price != null && price > 0 && !b.expired(today())) ...[
             heading(
               after < 0
-                  ? 'Buffer gap ${peso(-after)}'
+                  ? '${b.buffer == 0 ? 'Cash short' : 'Buffer gap'} ${peso(-after)}'
                   : '${peso(after)} left to spend',
             ),
-            if (low != null) Text('First below buffer on ${dateLabel(low)}'),
+            if (low != null)
+              Text(
+                b.buffer == 0
+                    ? 'Cash first runs out on ${dateLabel(low)}'
+                    : 'First below buffer on ${dateLabel(low)}',
+              ),
             space,
-            line('Lowest cash', peso(b.cash - b.reserved - price)),
+            line('Lowest cash', peso(b.lowest - price)),
             line('Buffer', peso(b.buffer)),
             line('Available before purchase', peso(b.room < 0 ? 0 : b.room)),
           ] else if (b.expired(today()))

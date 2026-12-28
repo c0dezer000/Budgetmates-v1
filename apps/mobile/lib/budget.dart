@@ -82,8 +82,9 @@ class Budget {
   Budget reverse(Item item) =>
       withItems([for (final i in items) identical(i, item) ? i.reverse() : i]);
   Budget settle(Item bill, DateTime day) {
-    if (bill.kind != Kind.bill || bill.voided || !bills.contains(bill))
+    if (bill.kind != Kind.bill || bill.voided || !bills.contains(bill)) {
       return this;
+    }
     return add(
       Item(
         Kind.expense,

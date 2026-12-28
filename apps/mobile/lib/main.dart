@@ -90,12 +90,13 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       }
       return true;
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Unable to save on this device. Try again.'),
           ),
         );
+      }
       return false;
     } finally {
       saving = false;
@@ -186,8 +187,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       'Delete personal plan?',
       'This erases the local plan, activity, bills and goals. There is no cloud copy.',
       'Delete plan',
-    ))
+    )) {
       await save(null);
+    }
   }
 
   Widget empty(IconData icon, String title, String help, Kind k) =>
@@ -295,8 +297,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           if (bill)
             FilledButton(
               onPressed: () async {
-                if (await save(b.settle(i, today())) && mounted)
+                if (await save(b.settle(i, today())) && mounted) {
                   Navigator.pop(context);
+                }
               },
               child: const Text('Record full payment today'),
             ),

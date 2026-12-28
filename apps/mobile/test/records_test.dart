@@ -7,6 +7,7 @@ import 'package:budgetmates/data/record_book.dart';
 import 'package:budgetmates/data/records.dart';
 import 'package:budgetmates/format.dart' as format;
 import 'package:budgetmates/main.dart';
+import 'package:budgetmates/style.dart' show Horizon;
 import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Icons, TextField, UniqueKey;
@@ -98,6 +99,10 @@ final firstVersion = firstPlan(
     item('expense', 'Old bill', 90000, '2027-01-02', voided: true, bill: 2),
   ],
 );
+
+/// The amount on the main card. The lowest cash can be the same number.
+Finder safeToSpend(String amount) =>
+    find.descendant(of: find.byType(Horizon), matching: find.text(amount));
 
 void main() {
   late Directory folder;
@@ -460,18 +465,18 @@ void main() {
     }
 
     var book = await start();
-    expect(find.text('₱2,800'), findsOneWidget);
+    expect(safeToSpend('₱2,800'), findsOneWidget);
     await tester.tap(find.text('Expense'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Lunch');
     await tester.enterText(find.byType(TextField).last, '350');
     await tester.tap(find.text('Save expense'));
     await settle();
-    expect(find.text('₱2,450'), findsOneWidget);
+    expect(safeToSpend('₱2,450'), findsOneWidget);
     book.close();
 
     book = await start();
-    expect(find.text('₱2,450'), findsOneWidget);
+    expect(safeToSpend('₱2,450'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.swap_horiz));
     await tester.pumpAndSettle();
     expect(find.text('Lunch'), findsOneWidget);

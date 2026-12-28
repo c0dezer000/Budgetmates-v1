@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'cash.dart';
 import 'data/record_book.dart';
 import 'data/records.dart';
 import 'format.dart';
@@ -203,47 +204,17 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     );
   }
 
-  void explain() {
-    final a = now;
-    if (a.window == null) return settings();
-    final gap = a.bufferGap!, short = a.cashShort!;
+  void explain([Span span = Span.payday]) {
+    if (now.window == null) return settings();
     sheet(
-      ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.all(21),
-        children: [
-          sheetTitle(context, 'Until payday'),
-          space,
-          line('Cash today', money(plan.cash!)),
-          line('Bills until payday', money(-a.due!)),
-          line('Protected buffer', money(-plan.buffer!)),
-          const Divider(),
-          if (short > 0) line('Cash short', money(short)),
-          if (gap == 0)
-            line('Available', money(a.amount!))
-          else if (plan.buffer! > 0)
-            line('Buffer gap', money(gap)),
-          space,
-          if (a.window!.missedPay.isNotEmpty) ...[
-            note(
-              context,
-              'Some pay has not been recorded in full. The rest is not counted.',
-            ),
-            space,
-          ],
-          note(
-            context,
-            'Only entered bills through ${dateLabel(a.payday!)} count. Bills due on payday come before your pay. Future income is excluded. An unlisted cost reduces this amount when recorded.',
-          ),
-          space,
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              go(2);
-            },
-            child: const Text('Review bills'),
-          ),
-        ],
+      CashSheet(
+        plan: plan,
+        span: span,
+        money: money,
+        open: dueDetails,
+        review: () => go(2),
+        correct: correctCash,
+        addPay: () => enter(Adding.pay),
       ),
     );
   }
@@ -640,7 +611,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 25),
               FilledButton.icon(
-                onPressed: stale ? settings : explain,
+                onPressed: stale ? settings : () => explain(),
                 style: FilledButton.styleFrom(
                   backgroundColor: mint,
                   foregroundColor: const Color(0xff004d46),
@@ -702,6 +673,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final ledger = plan.journal.entries.reversed;
     final goals = r.goals.where((g) => !g.removed);
     final due = now.due;
+    final curve = cashByDate(plan, clock, Span.month).forecast ?? now.window;
     switch (tab) {
       case 1:
         return [
@@ -806,7 +778,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           space,
           buttons([
             for (final (label, onTap) in [
-              ('How much can I spend?', explain),
+              ('How much can I spend?', () => explain()),
               ('Can I afford a purchase?', () => enter(null)),
               ('Which bills are due?', () => go(2)),
             ])
@@ -881,19 +853,38 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           else
             ...bills.take(3).map(dueTile),
           space,
-          heading('Cash overview', size: 21),
+          heading('Cash by date', size: 21),
           space,
           panel(context, [
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (curve != null) ...[
+                    if (hidden)
+                      note(context, 'Show amounts to see the chart.')
+                    else
+                      CashCurve(curve),
+                    const SizedBox(height: 10),
+                  ],
                   line('Cash today', money(plan.cash!)),
                   line(
                     'Reserved for bills',
                     due == null ? 'Set your payday' : money(due),
                   ),
                   line('Buffer', money(plan.buffer!)),
+                  if (curve != null) ...[
+                    line(
+                      'Lowest cash · ${dateLabel(curve.lowestDay)}',
+                      money(curve.lowest),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: () => explain(Span.month),
+                      child: const Text('See every date'),
+                    ),
+                  ],
                 ],
               ),
             ),

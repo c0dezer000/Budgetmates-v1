@@ -117,6 +117,26 @@ Json answer(Json c, Plan p, Day today) {
         'lowest': a.window?.lowest,
         'lowestDay': a.window?.lowestDay.toString(),
       });
+    case 'by date':
+      final span = Span.values.byName(c['span'] as String);
+      final v = cashByDate(p, today, span), f = v.forecast;
+      if (f != null) facts.addAll(forecastFacts(f, want));
+      facts.addAll({
+        'missing': v.missing,
+        'end': f?.end.toString(),
+        'cashIn': f?.cashIn,
+        'cashOut': f?.cashOut,
+        'closing': f?.closing,
+        'lowest': f?.lowest,
+        'lowestDay': f?.lowestDay.toString(),
+        'firstCause': f?.firstCause?.id,
+        'days': f == null
+            ? null
+            : [
+                for (final d in f.days)
+                  ['${d.day}', d.opening, d.lowest, d.closing],
+              ],
+      });
     case 'forecast':
       final f = forecast(p, today, Day.parse(c['until'] as String))!;
       facts.addAll(forecastFacts(f, want));
@@ -158,7 +178,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 3));
+  test('case files are found', () => expect(files.length, 4));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

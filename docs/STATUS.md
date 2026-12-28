@@ -31,6 +31,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 1.6 Codex review of Phases 0 and 1 | Reviewed at 45983d0. All six findings were real and are fixed, each with a test that failed first. Codex could not run the Dart and Flutter checks, so it has not confirmed them |
 | 1.7 Twice-a-month pay in setup | Done, version 0.4.0. Tested on the PC, not on a phone |
 | 2.1 Design fixes | Done, version 0.5.1. The app icon is the logo on white, chosen by the owner. Every tab, sheet and the welcome screen follow the approved picture in light and dark. Drawn on the PC and checked at 320, 390 and 430 with large text. Not checked on a phone |
+| 2.2 Cash by date on Home (H01 in part, H02) | Done, version 0.6.0. Home draws cash by date. The breakdown switches between today, until payday and the month, lists every date with what is due and left, and names the first bill that breaks the buffer. Each row opens its bill or pay. Not checked on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -81,6 +82,12 @@ Rules to know:
 - Missing cash, buffer or payday gives no amount and names what is missing.
 - To change a repeating bill, end it and start a new one. Editing it would break links to its payments.
 - A safe day looks up to a year ahead and covers every installment, or 12 months, plus at least a month. It assumes pay arrives on time.
+
+How cash by date works:
+
+- The month runs to the end of the month the next payday is in, and counts reliable pay on its date. Safe to spend never does.
+- A payday without an amount cannot show the month. The app asks for the regular pay instead.
+- Dragging along the chart, longer ranges and what-if checks come with P07 in Phase 3. Accounts, reservations and goal progress on Home come with their own tasks.
 
 ## Design differences that remain
 

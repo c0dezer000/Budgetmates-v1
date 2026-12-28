@@ -15,7 +15,7 @@ extension on WidgetTester {
     double text = 1,
     Brightness mode = Brightness.light,
   }) async {
-    view.physicalSize = Size(width, 1100);
+    view.physicalSize = Size(width, 2000);
     view.devicePixelRatio = 1;
     addTearDown(view.reset);
     await pumpWidget(

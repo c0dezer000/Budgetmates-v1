@@ -73,6 +73,14 @@ Plan apply(Plan p, Json step, Day today) => switch (step) {
     amount: n,
     income: step['income'] as bool?,
   ),
+  {'receive': final String id, 'amount': final int n} => p.receive(
+    id,
+    today,
+    id,
+    n,
+  ),
+  {'refund': final String of, 'id': final String id, 'amount': final int n} =>
+    p.refund(id, of, today, n),
   {'change': final String due} => p.changeDate(
     due,
     amount: step['amount'] as int?,
@@ -148,6 +156,10 @@ Json answer(Json c, Plan p, Day today) {
       for (final id in (want['balances'] as Json? ?? {}).keys)
         id: p.balanceOf(id),
     },
+    'refundable': {
+      for (final id in (want['refundable'] as Json? ?? {}).keys)
+        id: p.refundable(id),
+    },
     'worth': [
       p.netWorth.liquid,
       p.netWorth.saved,
@@ -194,6 +206,15 @@ Json answer(Json c, Plan p, Day today) {
                 for (final d in f.days)
                   ['${d.day}', d.opening, d.lowest, d.closing],
               ],
+      });
+    case 'income':
+      final i = incomeOf(p, today, Day.parse(c['month'] as String));
+      facts.addAll({
+        'other': i.other,
+        'sources': [
+          for (final s in i.sources)
+            [s.name, s.expected, s.possible, s.received, s.late],
+        ],
       });
     case 'reminders':
       facts['reminders'] = [
@@ -265,7 +286,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 9));
+  test('case files are found', () => expect(files.length, 10));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

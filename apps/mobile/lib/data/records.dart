@@ -24,18 +24,30 @@ final class Preferences {
   /// Minutes after midnight in Manila.
   final int remindAt;
   final bool lock;
+
+  /// When a backup was last saved from this phone.
+  final Day? backedUp;
   const Preferences({
     this.remind = const {},
     this.remindAt = 540,
     this.lock = false,
+    this.backedUp,
   });
-  Preferences copy({Set<int>? remind, int? remindAt, bool? lock}) =>
-      Preferences(
-        remind: remind ?? this.remind,
-        remindAt: remindAt ?? this.remindAt,
-        lock: lock ?? this.lock,
-      );
+  Preferences copy({
+    Set<int>? remind,
+    int? remindAt,
+    bool? lock,
+    Day? backedUp,
+  }) => Preferences(
+    remind: remind ?? this.remind,
+    remindAt: remindAt ?? this.remindAt,
+    lock: lock ?? this.lock,
+    backedUp: backedUp ?? this.backedUp,
+  );
 }
+
+/// What the person chose for an alert. It shows again on [until].
+typedef Marked = ({bool read, Day? until});
 
 /// Everything one person has saved.
 final class Records {
@@ -44,6 +56,9 @@ final class Records {
   final List<Goal> goals;
   final Preferences prefs;
 
+  /// Choices about alerts, by the ID of the alert.
+  final Map<String, Marked> inbox;
+
   /// The untouched text of the first app version's plan, if it was moved.
   final String? original;
   const Records(
@@ -51,6 +66,7 @@ final class Records {
     this.plan, {
     this.goals = const [],
     this.prefs = const Preferences(),
+    this.inbox = const {},
     this.original,
   });
 
@@ -60,11 +76,13 @@ final class Records {
     Plan? plan,
     List<Goal>? goals,
     Preferences? prefs,
+    Map<String, Marked>? inbox,
   }) => Records(
     name ?? this.name,
     plan ?? this.plan,
     goals: goals ?? this.goals,
     prefs: prefs ?? this.prefs,
+    inbox: inbox ?? this.inbox,
     original: original,
   );
 
@@ -81,6 +99,7 @@ final class Records {
         ([...prefs.remind]..sort()).join(','),
         prefs.remindAt,
         prefs.lock ? 1 : 0,
+        prefs.backedUp?.toString(),
       ],
     ],
     'schedules': [
@@ -100,7 +119,13 @@ final class Records {
           s.stop,
           _changes(s),
           s.pays,
+          s.gross,
         ],
+    ],
+    'inbox': [
+      for (final id in inbox.keys.toList()..sort())
+        if (inbox[id] case (:final read, :final until))
+          [id, read ? 1 : 0, until?.toString()],
     ],
     'accounts': [
       for (final a in plan.accounts)
@@ -117,6 +142,7 @@ final class Records {
           e.reverses,
           e.category?.name,
           e.note,
+          e.refunds,
         ],
     ],
     'lines': [
@@ -301,6 +327,16 @@ const _versions = [
   ) STRICT;
   ALTER TABLE schedules ADD COLUMN pays TEXT;
   ''',
+  '''
+  ALTER TABLE entries ADD COLUMN refunds TEXT REFERENCES entries (id);
+  ALTER TABLE schedules ADD COLUMN gross INTEGER CHECK (gross > 0);
+  ALTER TABLE settings ADD COLUMN backed_up TEXT;
+  CREATE TABLE inbox (
+    id TEXT PRIMARY KEY,
+    read INTEGER NOT NULL CHECK (read IN (0, 1)),
+    until TEXT
+  ) STRICT;
+  ''',
 ];
 
 /// The encrypted file. Every save happens completely or not at all.
@@ -421,6 +457,7 @@ final class RecordFile {
                 stop: r[11] as String?,
                 changes: _readChanges(r[12]! as String),
                 pays: r[13] as String?,
+                gross: r[14] as int?,
               ),
           ],
           accounts: [
@@ -446,6 +483,7 @@ final class RecordFile {
                     ? null
                     : Category.values.byName(r[6]! as String),
                 note: r[7] as String?,
+                refunds: r[8] as String?,
               ),
           ]),
         ),
@@ -467,7 +505,12 @@ final class RecordFile {
           },
           remindAt: s[7]! as int,
           lock: s[8] == 1,
+          backedUp: _day(s[9]),
         ),
+        inbox: {
+          for (final r in _all('inbox', 'id'))
+            r[0]! as String: (read: r[1] == 1, until: _day(r[2])),
+        },
       );
     } on Object catch (_) {
       // Never show totals from records that do not make sense.
@@ -501,6 +544,8 @@ final class RecordFile {
     _put('schedules', rows['schedules']!, 'id');
     _put('goals', rows['goals']!, 'id');
     _put('accounts', rows['accounts']!, 'id');
+    db.execute('DELETE FROM inbox');
+    _put('inbox', rows['inbox']!);
     final added = {for (final e in entries.skip(saved.length)) e[1]};
     _put('entries', entries.skip(saved.length));
     _put('lines', rows['lines']!.where((l) => added.contains(l.first)));

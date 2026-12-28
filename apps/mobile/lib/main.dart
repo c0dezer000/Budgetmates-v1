@@ -13,6 +13,8 @@ import 'cash.dart';
 import 'data/record_book.dart';
 import 'data/records.dart';
 import 'format.dart';
+import 'inbox.dart';
+import 'income.dart';
 import 'forms.dart';
 import 'phone.dart';
 import 'privacy.dart';
@@ -137,7 +139,15 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     if (!homeAfter) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
-  void backups() => sheet(BackupForm(widget.store, widget.phone, restore));
+  void backups() => sheet(
+    BackupForm(
+      widget.store,
+      widget.phone,
+      restore,
+      saved: () =>
+          save((now) => now!.copy(prefs: now.prefs.copy(backedUp: today()))),
+    ),
+  );
 
   void restore() => sheet(
     RestoreForm(
@@ -446,6 +456,63 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     ),
   );
 
+  void inbox() => sheet(
+    InboxSheet(
+      live: live,
+      money: money,
+      tile: tile,
+      save: save,
+      reminders: phoneOptions,
+      open: (n) {
+        final a = n.alert;
+        if (a == null) return backups();
+        if (a.event case final event?) return dueDetails(event);
+        a.kind == AlertKind.payday ? settings() : explain();
+      },
+    ),
+  );
+
+  void income() => sheet(
+    IncomeSheet(
+      live: live,
+      money: money,
+      due: dueTile,
+      addPay: () => enter(Adding.pay),
+      addIncome: () => enter(Adding.income),
+    ),
+  );
+
+  /// Records money that came back from [e].
+  void refund(Entry e) {
+    if (!shown('record a refund')) return;
+    final most = plan.refundable(e.id);
+    sheet(
+      AmountForm(
+        title: 'Refund',
+        label: 'Amount returned',
+        button: 'Record refund',
+        facts: [
+          line(e.title, money(e.amount)),
+          if (most < e.amount) line('Can still come back', money(most)),
+          note(context, 'Record it once the money is really back.'),
+        ],
+        accounts: openAccounts(plan),
+        accountLabel: 'Returned to',
+        account: plan.account(e.account)!.archived ? Account.main : e.account,
+        dated: true,
+        from: e.day,
+        start: most,
+        problem: (n) => n == null || n <= 0 || n > most
+            ? 'Enter an amount up to ${formatPesos(most)}.'
+            : null,
+        next: (now, id, n, paid) => now.copy(
+          plan: now.plan.refund(id, e.id, paid.day, n, account: paid.account),
+        ),
+        save: save,
+      ),
+    );
+  }
+
   void moveMoney([String? from]) {
     if (shown('move money')) sheet(TransferForm(plan, save, from: from));
   }
@@ -538,7 +605,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     int color,
     String title,
     String detail,
-    int amount, {
+    int? amount, {
     bool crossed = false,
     VoidCallback? onTap,
   }) {
@@ -550,7 +617,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     // With large text, the amount goes under the name so both stay readable.
     final large = MediaQuery.textScalerOf(context).scale(10) > 12;
     final value = Text(
-      money(amount),
+      amount == null ? '' : money(amount),
       textAlign: large ? TextAlign.start : TextAlign.end,
       style: style,
     );
@@ -574,11 +641,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                     children: [
                       Text(title, style: style),
                       note(context, detail, size: 13),
-                      if (large) value,
+                      if (large && amount != null) value,
                     ],
                   ),
                 ),
-                if (!large) ...[
+                if (!large && amount != null) ...[
                   const SizedBox(width: 8),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 140),
@@ -599,7 +666,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final often = repeatLabel(o.schedule.repeat), part = plan.settled(o);
     final late = item.due < clock;
     final state = pay
-        ? late
+        ? !o.schedule.reliable
+              ? 'May come'
+              : late
               ? 'Not received'
               : 'Expected'
         : late
@@ -654,6 +723,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               : 'Corrected'
         : e.moves
         ? 'Moved'
+        : e.refunds != null
+        ? 'Refund'
         : e.arrives
         ? 'Received'
         : 'Spent';
@@ -690,6 +761,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final old = e.corrects == null ? null : j[e.corrects!];
     final due = e.settles == null ? null : plan.occurrence(e.settles!);
     final counts = e.reverses == null && !j.isReversed(e.id);
+    final back = plan.refunded(e.id);
+    final whole = back == 0 && e.refunds == null;
     details(
       e.title,
       e.amount,
@@ -703,6 +776,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               : 'Paid from'}: ${accountName(plan.account(e.account)!)}',
         ?e.category?.label,
         ?e.note,
+        if (back > 0)
+          '${money(back)} came back. To correct or reverse this entry, reverse its refund first.',
+        if (e.refunds != null)
+          'Refund for the ${money(j[e.refunds!]!.amount)} spent on ${dateLabel(j[e.refunds!]!.day)}.',
         if (due != null)
           'For the ${due.schedule.flow == Flow.income ? 'pay expected' : 'bill due'} on ${dateLabel(due.day)}.',
         if (old != null)
@@ -731,7 +808,17 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                 },
                 confirm: confirm,
               ),
-          if (counts && !e.isCorrection && !e.moves) ...[
+          if (plan.refundable(e.id) > 0) ...[
+            space,
+            OutlinedButton(
+              onPressed: () {
+                closeSheet(sheet);
+                refund(e);
+              },
+              child: const Text('Record a refund'),
+            ),
+          ],
+          if (counts && whole && !e.isCorrection && !e.moves) ...[
             space,
             FilledButton(
               onPressed: () {
@@ -743,7 +830,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           ],
         ],
       ),
-      button: counts ? 'Reverse entry' : null,
+      button: counts && back == 0 ? 'Reverse entry' : null,
       question: 'Reverse this entry?',
       warning: due == null
           ? 'Your totals will update. No funds will move.'
@@ -1183,6 +1270,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               onPressed: () => enter(null),
               child: const Text('Check a purchase'),
             ),
+            OutlinedButton(
+              onPressed: income,
+              child: const Text('Income by month'),
+            ),
           ]),
         ];
       case 3:
@@ -1399,6 +1490,14 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                         child: Row(
                           children: [
                             const Expanded(child: Brand()),
+                            circleButton(
+                              context,
+                              'Alerts',
+                              Icons.notifications_none_rounded,
+                              inbox,
+                              count: unreadCount(r, clock),
+                            ),
+                            const SizedBox(width: 8),
                             circleButton(
                               context,
                               'Plan settings',

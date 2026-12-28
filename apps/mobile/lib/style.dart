@@ -202,16 +202,21 @@ Widget circleButton(
   BuildContext c,
   String label,
   IconData icon,
-  VoidCallback onTap,
-) => IconButton(
-  tooltip: label,
+  VoidCallback onTap, {
+  int count = 0,
+}) => IconButton(
+  tooltip: count == 0 ? label : '$label, $count new',
   onPressed: onTap,
   style: IconButton.styleFrom(
     backgroundColor: Theme.of(c).colorScheme.surface,
     foregroundColor: Theme.of(c).colorScheme.onSurface,
     fixedSize: const Size(44, 44),
   ),
-  icon: Icon(icon),
+  icon: Badge(
+    isLabelVisible: count > 0,
+    label: Text(count > 9 ? '9+' : '$count'),
+    child: Icon(icon),
+  ),
 );
 
 Widget panel(BuildContext c, List<Widget> children) => Material(

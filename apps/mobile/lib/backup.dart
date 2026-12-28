@@ -40,7 +40,16 @@ class BackupForm extends StatefulWidget {
   final RecordStore store;
   final Phone phone;
   final VoidCallback restore;
-  const BackupForm(this.store, this.phone, this.restore, {super.key});
+
+  /// Runs after a backup was saved.
+  final VoidCallback? saved;
+  const BackupForm(
+    this.store,
+    this.phone,
+    this.restore, {
+    this.saved,
+    super.key,
+  });
   @override
   State<BackupForm> createState() => _BackupFormState();
 }
@@ -82,6 +91,7 @@ class _BackupFormState extends State<BackupForm> {
       problem = _why(e);
     }
     await widget.store.clearTemp().catchError((_) {});
+    if (saved) widget.saved?.call();
     if (!mounted) return;
     setState(() {
       busy = false;

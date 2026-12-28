@@ -222,6 +222,8 @@ final class Plan {
     required Day day,
     required Repeat repeat,
     int? times,
+    bool? reliable,
+    int? gross,
   }) {
     if (_byId.containsKey(newId)) return this;
     final (old, at) = _date(id);
@@ -243,7 +245,8 @@ final class Plan {
       finalAmount: times != null && times == timesFrom(id)
           ? old.finalAmount
           : null,
-      reliable: old.reliable,
+      reliable: reliable ?? old.reliable,
+      gross: gross,
       pays: old.pays,
       changes: {
         if (sameDates)
@@ -438,8 +441,65 @@ final class Plan {
     );
   }
 
-  /// Undoes an entry and keeps both in history.
-  Plan reverse(String id, Day day) => _with(journal.reverse(id, day));
+  /// Undoes an entry and keeps both in history. Its refunds are undone first.
+  Plan reverse(String id, Day day) {
+    if (refunded(id) > 0) throw ArgumentError('Undo its refund first');
+    return _with(journal.reverse(id, day));
+  }
+
+  /// What already came back from this spending.
+  int refunded(String id) => journal.active
+      .where((e) => e.refunds == id)
+      .fold(0, (n, e) => n + e.amount);
+
+  /// What can still come back. 0 when it is not spending that counts.
+  int refundable(String id) {
+    final e = journal[id];
+    return e == null ||
+            e.arrives ||
+            e.reverses != null ||
+            journal.isReversed(id) ||
+            e.lines.last.account != 'expense'
+        ? 0
+        : e.amount - refunded(id);
+  }
+
+  /// Records money that came back, in full or in part. It lowers what was
+  /// spent, so it is not income. A refunded bill stays paid.
+  Plan refund(
+    String id,
+    String spending,
+    Day day,
+    int amount, {
+    String? account,
+    String? note,
+  }) {
+    final e = journal[spending];
+    if (e == null) throw ArgumentError('There is no entry $spending');
+    final into = account ?? e.account;
+    if (journal[id] == null) {
+      if (amount <= 0 || amount > refundable(spending) || day < e.day) {
+        throw ArgumentError('Enter up to what was spent, on a later day');
+      }
+      _usable(into);
+    }
+    return _with(
+      journal.post(
+        Entry(
+          id: id,
+          day: day,
+          title: e.title,
+          refunds: spending,
+          category: e.category,
+          note: note,
+          lines: [
+            (account: into, amount: amount),
+            (account: 'expense', amount: -amount),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// The most a payment can be corrected to: its bill or pay, without this
   /// entry. Null when the entry is not a payment.
@@ -464,7 +524,12 @@ final class Plan {
     ({Category? category, String? note})? details,
   }) {
     final e = journal[id];
-    if (e == null || e.reverses != null || e.isCorrection || e.moves) {
+    if (e == null ||
+        e.reverses != null ||
+        e.isCorrection ||
+        e.moves ||
+        e.refunds != null ||
+        refunded(id) > 0) {
       throw ArgumentError('This entry cannot be corrected: $id');
     }
     final name = (title ?? e.title).trim(), on = day ?? e.day;

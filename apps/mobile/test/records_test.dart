@@ -174,6 +174,10 @@ void main() {
         old.db.execute('ALTER TABLE settings DROP COLUMN $c');
       }
       old.db.execute('DROP TABLE accounts');
+      old.db.execute('DROP TABLE inbox');
+      old.db.execute('ALTER TABLE entries DROP COLUMN refunds');
+      old.db.execute('ALTER TABLE schedules DROP COLUMN gross');
+      old.db.execute('ALTER TABLE settings DROP COLUMN backed_up');
       old.db.execute('ALTER TABLE schedules DROP COLUMN pays');
       for (final c in ['category', 'note']) {
         old.db.execute('ALTER TABLE entries DROP COLUMN $c');
@@ -187,6 +191,41 @@ void main() {
       expect(again.sameAs(sample()), isTrue);
       expect(again.prefs.remind, isEmpty);
       expect(again.prefs.lock, isFalse);
+    });
+    test('refunds, gross pay and alert choices come back the same', () {
+      final day = Day.parse('2027-01-03'), base = sample();
+      final next = base.copy(
+        prefs: base.prefs.copy(backedUp: day),
+        inbox: {
+          'late:x': (read: true, until: null),
+          'gap:y': (read: false, until: day),
+        },
+        plan: base.plan
+            .spend('s', day, 'Shoes', 900)
+            .refund('r', 's', day, 400)
+            .addSchedule(
+              Schedule(
+                id: 'g',
+                name: 'Pay',
+                flow: Flow.income,
+                amount: 5,
+                gross: 9,
+                first: day,
+                reliable: false,
+              ),
+            ),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final file = open(), again = file.read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.refunded('s'), 400);
+      expect(again.inbox['gap:y'], (read: false, until: day));
+      expect(again.prefs.backedUp, day);
+      // Choices about old alerts can go, unlike history.
+      file.save(again.copy(inbox: {}));
+      expect(file.read()!.inbox, isEmpty);
     });
     test('accounts come back the same and cannot be dropped', () {
       const bank = Account(

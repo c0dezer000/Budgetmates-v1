@@ -13,7 +13,7 @@ typedef Tile = Widget Function(
   int color,
   String title,
   String detail,
-  int amount, {
+  int? amount, {
   VoidCallback? onTap,
 });
 

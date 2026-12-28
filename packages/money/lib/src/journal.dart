@@ -52,6 +52,9 @@ final class Entry {
 
   /// The entry this one undoes.
   final String? reverses;
+
+  /// The spending this money came back from.
+  final String? refunds;
   final Category? category;
   final String? note;
 
@@ -62,6 +65,7 @@ final class Entry {
     required List<Line> lines,
     this.settles,
     this.reverses,
+    this.refunds,
     this.category,
     String? note,
   }) : lines = List.unmodifiable(lines),
@@ -130,6 +134,7 @@ final class Entry {
       o.title == title &&
       o.settles == settles &&
       o.reverses == reverses &&
+      o.refunds == refunds &&
       o.category == category &&
       o.note == note &&
       o.lines.length == lines.length &&

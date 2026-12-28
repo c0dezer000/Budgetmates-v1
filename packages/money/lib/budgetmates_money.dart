@@ -2,9 +2,11 @@
 library;
 
 export 'src/account.dart';
+export 'src/alerts.dart';
 export 'src/calendar.dart';
 export 'src/day.dart';
 export 'src/forecast.dart';
+export 'src/income.dart';
 export 'src/journal.dart';
 export 'src/money.dart';
 export 'src/plan.dart';

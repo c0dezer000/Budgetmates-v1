@@ -508,6 +508,14 @@ class _EntryState extends State<EntryForm> {
 
   /// The debt a new bill pays down.
   String? pays;
+
+  /// Whether pay is sure enough to count on.
+  late bool sure = old?.schedule.reliable ?? true;
+  late final fullPay = TextEditingController(
+    text: old?.schedule.gross == null ? '' : plainPesos(old!.schedule.gross!),
+  );
+  int? get gross =>
+      widget.kind == Adding.pay ? parseCentavos(fullPay.text) : null;
   final id = newId();
   late Day? date =
       old?.day ??
@@ -573,6 +581,8 @@ class _EntryState extends State<EntryForm> {
               price == o.amount &&
               name == s.name &&
               sameDates &&
+              sure == s.reliable &&
+              gross == s.gross &&
               times.text.trim() ==
                   '${widget.records.plan.timesFrom(o.id) ?? ''}';
     return same ? 'Nothing has changed yet.' : null;
@@ -598,6 +608,7 @@ class _EntryState extends State<EntryForm> {
     other.dispose();
     times.dispose();
     memo.dispose();
+    fullPay.dispose();
     super.dispose();
   }
 
@@ -626,10 +637,16 @@ class _EntryState extends State<EntryForm> {
     }
   }
 
-  bool get counted => widget.kind == Adding.bill && often != Often.once;
+  bool get counted => often != Often.once;
 
   /// The first problem with the repeat choices.
   String? get repeatError {
+    if (widget.kind == Adding.pay && fullPay.text.trim().isNotEmpty) {
+      final net = parseCentavos(amount.text) ?? 0;
+      if (gross == null || gross! < net) {
+        return 'Pay before deductions cannot be less than what arrives. Leave it empty if you are not sure.';
+      }
+    }
     if (repeat == null) {
       return 'Enter a different day of the month, from 1 to 31.';
     }
@@ -655,6 +672,8 @@ class _EntryState extends State<EntryForm> {
                 day: date!,
                 repeat: repeat!,
                 times: counted ? int.tryParse(times.text.trim()) : null,
+                reliable: sure,
+                gross: gross,
               ),
       );
     }
@@ -692,6 +711,8 @@ class _EntryState extends State<EntryForm> {
             repeat: repeat!,
             times: counted ? int.tryParse(times.text.trim()) : null,
             pays: k == Adding.bill ? pays : null,
+            reliable: k == Adding.bill || sure,
+            gross: gross,
           ),
         ),
       ),
@@ -825,15 +846,14 @@ class _EntryState extends State<EntryForm> {
             spacing: 8,
             children: [
               for (final o in Often.values)
-                if (k == Adding.bill || o != Often.once)
-                  ChoiceChip(
-                    label: Text(o.label),
-                    selected: often == o,
-                    onSelected: (_) => setState(() {
-                      often = o;
-                      error = null;
-                    }),
-                  ),
+                ChoiceChip(
+                  label: Text(o.label),
+                  selected: often == o,
+                  onSelected: (_) => setState(() {
+                    often = o;
+                    error = null;
+                  }),
+                ),
             ],
           ),
           if (often == Often.twiceMonth) ...[
@@ -851,12 +871,23 @@ class _EntryState extends State<EntryForm> {
             space,
             wholeField(times, 'Number of payments (optional)'),
           ],
+          if (k == Adding.pay) ...[
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('I can count on this pay'),
+              value: sure,
+              onChanged: (v) => setState(() => sure = v),
+            ),
+            amountField(fullPay, 'Before deductions (optional)'),
+          ],
           space,
           if (old == null || k == Adding.pay)
             note(
               context,
               k == Adding.pay
-                  ? 'Enter the least you expect. Safe to spend leaves it out until you record it. Price checks assume it arrives on time.'
+                  ? sure
+                        ? 'Enter the least you expect. Safe to spend leaves it out until you record it. Price checks assume it arrives on time.'
+                        : 'Nothing counts on this pay until you record it.'
                   : 'You can change one date or all later ones at any time.',
             ),
           if (series) ...[
@@ -1086,8 +1117,14 @@ class AmountForm extends StatefulWidget {
   final List<Account> accounts;
   final String accountLabel;
 
+  /// The account to start with.
+  final String account;
+
   /// Whether to ask when it happened.
   final bool dated;
+
+  /// The first day it can have happened.
+  final Day? from;
 
   /// The amount to start with.
   final int? start;
@@ -1101,7 +1138,9 @@ class AmountForm extends StatefulWidget {
     required this.save,
     this.accounts = const [],
     this.accountLabel = 'Paid from',
+    this.account = Account.main,
     this.dated = false,
+    this.from,
     this.start,
     this.effect,
     super.key,
@@ -1115,7 +1154,7 @@ class _AmountState extends State<AmountForm> {
     text: widget.start == null ? '' : plainPesos(widget.start!),
   );
   final id = newId();
-  String account = Account.main;
+  late String account = widget.account;
   Day day = today();
   bool busy = false;
   String? error;
@@ -1174,6 +1213,7 @@ class _AmountState extends State<AmountForm> {
             false,
             (d) => setState(() => day = d),
             past: true,
+            from: widget.from,
           ),
           space,
         ],

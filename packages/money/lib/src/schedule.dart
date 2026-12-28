@@ -124,6 +124,9 @@ final class Schedule {
   /// The debt account a bill pays down. Null when it is spending.
   final String? pays;
 
+  /// Pay before deductions, for information. [amount] is what arrives.
+  final int? gross;
+
   Schedule({
     required this.id,
     required this.name,
@@ -138,6 +141,7 @@ final class Schedule {
     this.finalAmount,
     this.reliable = true,
     this.pays,
+    this.gross,
   }) : changes = Map.unmodifiable(changes) {
     if (id.isEmpty || id.contains('@')) {
       throw ArgumentError('A schedule needs an ID without @');
@@ -150,6 +154,9 @@ final class Schedule {
     }
     if (pays != null && (flow == Flow.income || !Account.isDebt(pays!))) {
       throw ArgumentError('Only a bill can pay down a debt');
+    }
+    if (gross != null && (flow != Flow.income || gross! < amount)) {
+      throw ArgumentError('Gross pay cannot be less than what arrives');
     }
     if ((times ?? 1) < 1) throw ArgumentError('It must occur at least once');
     if (finalAmount != null && times == null) {
@@ -187,6 +194,7 @@ final class Schedule {
         finalAmount: finalAmount,
         reliable: reliable,
         pays: pays,
+        gross: gross,
       );
 
   /// Every occurrence from the first one through [end], in date order.

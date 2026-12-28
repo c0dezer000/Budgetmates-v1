@@ -1,0 +1,28 @@
+{
+  "about": "Refunds, uncertain pay and what came in during a month.",
+  "today": "2027-01-16",
+  "plan": {
+    "opening": 1500000, "buffer": 100000,
+    "schedules": [
+      {"id": "pay", "name": "Salary", "flow": "income", "amount": 1000000, "first": "2027-01-15", "repeat": {"monthly": [15, 30]}},
+      {"id": "side", "name": "Side work", "flow": "income", "amount": 300000, "first": "2027-01-20", "reliable": false}
+    ]
+  },
+  "cases": [
+    {"name": "uncertain pay is never the next payday or cash to come", "ask": "available", "expect": {"available": 1400000, "payday": "2027-01-30"}},
+    {"name": "expected, possible, received and late are kept apart", "ask": "income", "month": "2027-01-01", "do": [{"settle": "pay@2027-01-15", "id": "p", "amount": 400000}],
+     "expect": {"sources": [["Salary", 2000000, 0, 400000, 600000], ["Side work", 0, 300000, 0, 0]], "other": 0}},
+    {"name": "extra income is counted once, on its own", "ask": "income", "month": "2027-01-01", "do": [{"receive": "gift", "amount": 50000}],
+     "expect": {"other": 50000, "sources": [["Salary", 2000000, 0, 0, 1000000], ["Side work", 0, 300000, 0, 0]]}},
+    {"name": "a refund and an undone receipt are not income", "ask": "income", "month": "2027-01-01", "do": [{"receive": "gift", "amount": 50000}, {"reverse": "gift"}, {"spend": "e", "amount": 9000}, {"refund": "e", "id": "r", "amount": 9000}],
+     "expect": {"other": 0, "cash": 1500000}},
+    {"name": "a skipped payday is not expected", "ask": "income", "month": "2027-01-01", "do": [{"skip": "pay@2027-01-15"}],
+     "expect": {"sources": [["Salary", 1000000, 0, 0, 0], ["Side work", 0, 300000, 0, 0]]}},
+    {"name": "part of an expense comes back", "ask": "available", "do": [{"spend": "e", "amount": 90000}, {"refund": "e", "id": "r", "amount": 40000}],
+     "expect": {"cash": 1450000, "available": 1350000, "refundable": {"e": 50000}}},
+    {"name": "an undone refund can be refunded again", "ask": "available", "do": [{"spend": "e", "amount": 90000}, {"refund": "e", "id": "r", "amount": 90000}, {"reverse": "r"}],
+     "expect": {"cash": 1410000, "refundable": {"e": 90000}, "entries": 3}},
+    {"name": "a refund to a card lowers the debt, not raises cash", "ask": "available", "do": [{"account": "debt:v", "balance": 0, "counted": false}, {"spend": "e", "amount": 90000, "from": "debt:v"}, {"refund": "e", "id": "r", "amount": 30000}],
+     "expect": {"cash": 1500000, "balances": {"debt:v": -60000}}}
+  ]
+}

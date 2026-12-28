@@ -242,6 +242,38 @@ class _CompareState extends State<CompareSheet> {
     ]);
   }
 
+  /// The next stretches of days when paying cash is safe.
+  List<({Day from, Day to})> _good(Purchase p) => _times.putIfAbsent(
+    '${p.price} ${p.fees} ${p.running}',
+    () => goodTimes(plan, today(), p.on(today()), 90),
+  );
+  final _times = <String, List<({Day from, Day to})>>{};
+
+  Widget timesCard(Purchase p) {
+    final all = _good(p), end = today() + 90;
+    return card('Good times to pay cash', [
+      const SizedBox(height: 8),
+      if (all.isEmpty)
+        note(context, 'None in the next 90 days.')
+      else
+        for (final w in all.take(6))
+          line(
+            w.to >= end
+                ? 'From ${dateLabel(w.from)}'
+                : '${dateLabel(w.from)} to ${dateLabel(w.to)}',
+            w.to >= end ? 'Onward' : _count(w.from, w.to),
+          ),
+    ]);
+  }
+
+  static String _count(Day from, Day to) {
+    var n = 1;
+    for (var d = from; d < to; d += 1) {
+      n++;
+    }
+    return n == 1 ? '1 day' : '$n days';
+  }
+
   Widget saveCard(_Way cash) {
     final day = cash.safeDay, now = today();
     final needed = cash.purchase.price + cash.purchase.fees;
@@ -403,6 +435,7 @@ class _CompareState extends State<CompareSheet> {
         wayCard('Cash', cash),
         if (financed) wayCard('Installments', _way(loan: true)),
         saveCard(cash),
+        timesCard(cash.purchase),
         note(
           context,
           'Counts your entered bills, and regular pay if it comes on time. Costs you left out are not included.',

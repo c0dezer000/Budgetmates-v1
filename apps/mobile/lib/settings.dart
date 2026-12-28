@@ -9,7 +9,7 @@ import 'forms.dart';
 import 'style.dart';
 
 /// Shown in Help. A test keeps it the same as pubspec.yaml.
-const appVersion = '0.21.0';
+const appVersion = '0.22.0';
 
 /// Light, dark, or the same as the phone.
 class LookSheet extends StatelessWidget {

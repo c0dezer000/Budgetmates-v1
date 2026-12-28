@@ -159,14 +159,41 @@ Day? earliestSafeDay(Plan plan, Day today, Purchase p, {int months = 12}) {
   final last = today.addMonths(months);
   final all = forecast(plan, today, p.on(last)._end)!;
   for (var day = today; day <= last; day += 1) {
-    final trial = p.on(day);
-    // A dip that is over before the purchase has another cause.
-    final dips = _with(all, trial, trial._end).dips;
-    if (dips.every((d) => d.recovered != null && d.recovered! < day)) {
-      return day;
-    }
+    if (_fits(all, p.on(day))) return day;
   }
   return null;
+}
+
+/// Whether buying keeps the buffer from that day on. A dip that is over before
+/// the purchase has another cause.
+bool _fits(Forecast all, Purchase p) => _with(
+  all,
+  p,
+  p._end,
+).dips.every((d) => d.recovered != null && d.recovered! < p.day);
+
+/// The stretches of days, up to [days] ahead, when buying is safe. Empty when
+/// there are none, or when data is missing.
+List<({Day from, Day to})> goodTimes(
+  Plan plan,
+  Day today,
+  Purchase p,
+  int days,
+) {
+  if (missingForLater(plan).isNotEmpty) return const [];
+  final all = forecast(plan, today, p.on(today + days)._end)!;
+  final found = <({Day from, Day to})>[];
+  Day? from;
+  for (var i = 0; i <= days + 1; i++) {
+    final day = today + i, good = i <= days && _fits(all, p.on(day));
+    if (good) {
+      from ??= day;
+    } else if (from != null) {
+      found.add((from: from, to: day + -1));
+      from = null;
+    }
+  }
+  return found;
 }
 
 Forecast _with(Forecast base, Purchase p, Day end) => Forecast.of(

@@ -161,10 +161,40 @@ final class Journal {
 
   Journal._(this.entries, this._byId, this._reversed);
 
-  factory Journal([Iterable<Entry> entries = const []]) => entries.fold(
-    Journal._(const [], const {}, const {}),
-    (j, e) => j.post(e),
-  );
+  factory Journal([Iterable<Entry> entries = const []]) {
+    final all = <Entry>[], byId = <String, Entry>{}, reversed = <String>{};
+    for (final e in entries) {
+      if (!_isNew(e, byId, reversed)) continue;
+      all.add(e);
+      byId[e.id] = e;
+      if (e.reverses case final target?) reversed.add(target);
+    }
+    return Journal._(List.unmodifiable(all), byId, reversed);
+  }
+
+  /// Whether [e] can be added. False when it is already there.
+  static bool _isNew(Entry e, Map<String, Entry> byId, Set<String> reversed) {
+    final old = byId[e.id];
+    if (old != null) {
+      if (old.sameAs(e)) return false;
+      throw EntryConflict(e.id);
+    }
+    final target = e.reverses;
+    if (target != null) {
+      final original = byId[target];
+      if (original == null ||
+          original.reverses != null ||
+          reversed.contains(target) ||
+          !_mirrors(original, e)) {
+        throw ArgumentError('This entry cannot undo $target');
+      }
+    }
+    final wrong = e.corrects;
+    if (wrong != null && !reversed.contains(wrong)) {
+      throw ArgumentError('This entry cannot correct $wrong');
+    }
+    return true;
+  }
 
   Entry? operator [](String id) => _byId[id];
   bool isReversed(String id) => _reversed.contains(id);
@@ -180,25 +210,8 @@ final class Journal {
 
   /// Saving the same entry twice changes nothing.
   Journal post(Entry e) {
-    final old = _byId[e.id];
-    if (old != null) {
-      if (old.sameAs(e)) return this;
-      throw EntryConflict(e.id);
-    }
+    if (!_isNew(e, _byId, _reversed)) return this;
     final target = e.reverses;
-    if (target != null) {
-      final original = _byId[target];
-      if (original == null ||
-          original.reverses != null ||
-          isReversed(target) ||
-          !_mirrors(original, e)) {
-        throw ArgumentError('This entry cannot undo $target');
-      }
-    }
-    final wrong = e.corrects;
-    if (wrong != null && !isReversed(wrong)) {
-      throw ArgumentError('This entry cannot correct $wrong');
-    }
     return Journal._(List.unmodifiable([...entries, e]), {
       ..._byId,
       e.id: e,

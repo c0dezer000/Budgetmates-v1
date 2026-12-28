@@ -57,6 +57,15 @@ void main() {
     expect(store.saves, 0);
   });
 
+  testWidgets('good times to pay are listed', (t) async {
+    await t.open(paid());
+    await compare(t);
+    await t.go('Good times to pay cash');
+    expect(find.textContaining('From '), findsOneWidget);
+    await t.fill('Cash price', '900000');
+    expect(find.text('None in the next 90 days.'), findsOneWidget);
+  });
+
   testWidgets('moving the day changes the answer', (t) async {
     await t.open(paid());
     await compare(t);

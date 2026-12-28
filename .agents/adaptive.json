@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "boundaries": [],
+  "aliases": {},
+  "screens": [],
+  "blockCycles": false,
+  "coverageMinimum": 80,
+  "mutationMinimum": 70,
+  "visualTolerance": 0,
+  "required": ["tests", "build", "review", "rollback", "coverage", "mutation", "security", "integration", "performance", "documentation"],
+  "budget": {"contextChars": 9000, "tokensPerTask": null, "usdPerTask": null}
+}

@@ -22,7 +22,7 @@ enum SetupStep {
   bool done(Records r) => switch (this) {
     pay => r.plan.schedules.any((s) => s.flow == Flow.income),
     bills => r.plan.schedules.any((s) => s.flow == Flow.bill),
-    accounts => r.plan.accounts.length > 1,
+    accounts => r.plan.accounts.any((a) => !a.isGoal && a.id != Account.main),
     goal => r.goals.any((g) => !g.removed),
     reminders => r.prefs.remind.isNotEmpty,
     backup => r.prefs.backedUp != null,

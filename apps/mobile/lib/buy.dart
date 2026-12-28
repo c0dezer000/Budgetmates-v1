@@ -13,7 +13,16 @@ class CompareSheet extends StatefulWidget {
   final Records records;
   final SaveRecords save;
   final int? price;
-  const CompareSheet(this.records, this.save, {this.price, super.key});
+
+  /// The goal this is for. Buying uses its money and closes it.
+  final Goal? goal;
+  const CompareSheet(
+    this.records,
+    this.save, {
+    this.price,
+    this.goal,
+    super.key,
+  });
   @override
   State<CompareSheet> createState() => _CompareState();
 }
@@ -22,7 +31,8 @@ typedef _Way = ({Purchase purchase, PurchaseCheck check, Day? safeDay});
 
 class _CompareState extends State<CompareSheet> {
   final id = newId();
-  final name = TextEditingController(), fees = TextEditingController();
+  late final name = TextEditingController(text: goal?.name);
+  final fees = TextEditingController();
   late final price = TextEditingController(
     text: widget.price == null ? '' : plainPesos(widget.price!),
   );
@@ -59,7 +69,13 @@ class _CompareState extends State<CompareSheet> {
     super.dispose();
   }
 
-  Plan get plan => widget.records.plan;
+  late final goal = widget.goal;
+
+  /// The goal's money is back in cash, because this is what it was for.
+  Plan _freed(Plan p) =>
+      goal == null ? p : p.closeGoal('$id-goal', today(), goal!.id);
+  late final plan = _freed(widget.records.plan);
+  int get saved => goal == null ? 0 : widget.records.plan.savedFor(goal!.id);
   bool _typed(TextEditingController c) => c.text.trim().isNotEmpty;
 
   /// The first field that is not right. Null when all of them are.
@@ -139,7 +155,8 @@ class _CompareState extends State<CompareSheet> {
     setState(() => busy = true);
     final ok = await widget.save(
       (now) => now!.copy(
-        plan: buy(now.plan, id, name.text.trim(), p, account: account),
+        plan: buy(_freed(now.plan), id, name.text.trim(), p, account: account),
+        goals: [for (final g in now.goals) g.id == goal?.id ? g.remove() : g],
       ),
     );
     if (!mounted) return;
@@ -266,6 +283,13 @@ class _CompareState extends State<CompareSheet> {
         decoration: const InputDecoration(labelText: 'What you bought'),
       ),
       space,
+      if (goal != null) ...[
+        note(
+          context,
+          'This closes the goal. ${saved > 0 ? 'The ${formatPesos(saved)} you set aside goes back to your main cash first.' : ''}',
+        ),
+        space,
+      ],
       line('Paid today', formatPesos(now)),
       if (loan) ...[
         line('You will owe', formatPesos(p.paid - now)),
@@ -310,6 +334,11 @@ class _CompareState extends State<CompareSheet> {
       sheetTitle(context, 'Ways to buy'),
       space,
       note(context, 'Nothing is saved while you compare.'),
+      if (saved > 0)
+        note(
+          context,
+          'Counts the ${formatPesos(saved)} you set aside for this goal.',
+        ),
       space,
       amountField(price, 'Cash price', changed: typed),
       space,

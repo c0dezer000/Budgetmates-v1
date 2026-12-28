@@ -15,6 +15,7 @@ import 'checklist.dart';
 import 'data/record_book.dart';
 import 'data/records.dart';
 import 'format.dart';
+import 'goals.dart';
 import 'inbox.dart';
 import 'income.dart';
 import 'forms.dart';
@@ -578,11 +579,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   );
 
   void correctCash() =>
-      plan.accounts.length > 1 ? accounts() : correctBalance(Account.main);
+      openAccounts(plan).length > 1 ? accounts() : correctBalance(Account.main);
 
   void correctBalance(String id) {
     if (!shown('correct your cash')) return;
-    final a = plan.account(id)!, alone = plan.accounts.length == 1;
+    final a = plan.account(id)!, alone = openAccounts(plan).length == 1;
     final cash = plan.balanceOf(id)! * (a.owed ? -1 : 1);
     sheet(
       AmountForm(
@@ -688,7 +689,13 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     if (shown('move money')) sheet(TransferForm(plan, save, from: from));
   }
 
-  void openAccount(String id) => sheet(
+  void openAccount(String id) {
+    // The money of an open goal is managed there.
+    final goal = openGoals(r).where((g) => Account.forGoal(g.id) == id);
+    goal.isEmpty ? showAccount(id) : openGoal(goal.first.id);
+  }
+
+  void showAccount(String id) => sheet(
     AccountSheet(
       live: live,
       id: id,
@@ -859,25 +866,113 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     );
   }
 
-  Widget goalTile(Goal goal) => tile(
-    Icons.flag_outlined,
-    2,
-    goal.name,
-    'Target · ${dateLabel(goal.day)}',
-    goal.target,
-    onTap: () => details(
+  Widget goalTile(Goal goal) {
+    final saved = plan.savedFor(goal.id);
+    return tile(
+      Icons.flag_outlined,
+      2,
       goal.name,
+      '${saved > 0 ? '${money(saved)} set aside' : 'Target'} · ${dateLabel(goal.day)}',
       goal.target,
-      goal.day,
-      about: 'Target only · no money reserved.',
-      button: 'Remove',
-      question: 'Remove this item?',
-      warning: 'Your totals will update. No funds will move.',
-      next: (now) => now.copy(
-        goals: [for (final g in now.goals) g.id == goal.id ? g.remove() : g],
+      onTap: () => openGoal(goal.id),
+    );
+  }
+
+  Goal goalOf(String id) => r.goals.firstWhere((g) => g.id == id);
+
+  void openGoal(String id) => sheet(
+    Builder(
+      builder: (c) => GoalSheet(
+        live: live,
+        id: id,
+        money: money,
+        add: () => moveGoalMoney(goalOf(id), aside: true),
+        take: () => moveGoalMoney(goalOf(id), aside: false),
+        edit: () {
+          if (shown('edit this goal')) {
+            sheet(GoalForm(save, old: goalOf(id)));
+          }
+        },
+        buy: () {
+          if (!shown('compare ways to buy')) return;
+          closeSheet(c);
+          final g = goalOf(id);
+          sheet(CompareSheet(r, save, price: g.target, goal: g));
+        },
+        remove: () async {
+          final saved = plan.savedFor(id), entry = newId();
+          if (!await confirm(
+            'Remove this goal?',
+            saved > 0
+                ? '${money(saved)} goes back to your main cash. Your history stays.'
+                : 'No money was set aside. No funds will move.',
+            'Confirm',
+          )) {
+            return;
+          }
+          final ok = await save(
+            (now) => now!.copy(
+              plan: now.plan.closeGoal(entry, today(), id),
+              goals: [for (final g in now.goals) g.id == id ? g.remove() : g],
+            ),
+          );
+          if (ok && c.mounted) closeSheet(c);
+        },
       ),
     ),
   );
+
+  /// Sets money aside for [g], or takes it back.
+  void moveGoalMoney(Goal g, {required bool aside}) {
+    if (!shown('move this money')) return;
+    final saved = plan.savedFor(g.id), cash = plan.balanceOf(Account.main)!;
+    final gap = fundingGap(g.target, saved), free = spare(plan);
+    final most = aside ? min(gap, max(cash, 0)) : saved;
+    sheet(
+      AmountForm(
+        title: aside ? 'Set money aside' : 'Take money back',
+        label: 'Amount',
+        button: aside ? 'Set aside' : 'Take back',
+        facts: [
+          line(g.name, money(saved)),
+          if (aside) line('Still to save', money(gap)),
+          if (aside && free != null) line('Safe to spend', money(free)),
+        ],
+        problem: (n) => n == null || n <= 0 || n > most
+            ? 'Enter an amount up to ${formatPesos(most)}.'
+            : null,
+        effect: (n) => !aside
+            ? 'It counts as cash again.'
+            : free == null
+            ? 'It leaves your spending limit.'
+            : n > free
+            ? 'This is ${formatPesos(n - free)} more than you can spare before payday. Your bills or buffer would be short.'
+            : 'Safe to spend goes down to ${formatPesos(free - n)}.',
+        next: (now, id, n, _) => now.copy(
+          plan: aside
+              ? now.plan.reserve(id, today(), g.id, g.name, n)
+              : now.plan.release(id, today(), g.id, n),
+        ),
+        save: save,
+      ),
+    );
+  }
+
+  /// Three months of bills, from what is entered.
+  void emergencyFund() {
+    if (!shown('start an emergency fund')) return;
+    final month = monthlyBills(plan, clock);
+    sheet(
+      GoalForm(
+        save,
+        name: 'Emergency fund',
+        target: month == 0 ? null : month * 3,
+        about: month == 0
+            ? 'Add your bills first to get a suggested target, or enter your own.'
+            : 'Suggested: 3 months of your entered bills, at ${money(month)} a month. You can change it.',
+      ),
+    );
+  }
 
   Widget entryTile(Entry e) {
     final undo = e.reverses != null, undone = plan.journal.isReversed(e.id);
@@ -939,7 +1034,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       e.amount,
       e.day,
       about: [
-        if (plan.accounts.length > 1 && !e.moves)
+        if (openAccounts(plan).length > 1 && !e.moves)
           '${e.isCorrection
               ? 'Account'
               : e.arrives
@@ -1038,7 +1133,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           FilledButton(
             onPressed: () async {
               // With more accounts, ask which one was used.
-              if (plan.accounts.length > 1) {
+              if (openAccounts(plan).length > 1) {
                 closeSheet(sheet);
                 return recordPart(item, full: true);
               }
@@ -1479,7 +1574,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           space,
           note(
             context,
-            'Keep a shortlist of savings targets. Adding a goal does not reserve funds.',
+            'Set money aside for what you want. It leaves your spending limit until you need it.',
           ),
           space,
           if (goals.isEmpty)
@@ -1495,10 +1590,21 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                 onPressed: () => enter(Adding.goal),
                 child: const Text('New savings goal'),
               ),
+              if (goals.length > 1)
+                OutlinedButton(
+                  onPressed: () => sheet(TogetherSheet(live, money, save)),
+                  child: const Text('Plan goals together'),
+                ),
             ]),
             space,
             ...goals.map(goalTile),
+            space,
           ],
+          if (!goals.any((g) => g.name == 'Emergency fund'))
+            OutlinedButton(
+              onPressed: emergencyFund,
+              child: const Text('Start an emergency fund'),
+            ),
         ];
       case 4:
         return [
@@ -1624,7 +1730,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                     due == null ? 'Set your payday' : money(due),
                   ),
                   line('Buffer', money(plan.buffer!)),
-                  if (plan.accounts.length > 1)
+                  if (openAccounts(plan).length > 1)
                     line('Net worth', money(plan.netWorth.total!)),
                   if (curve != null) ...[
                     line(

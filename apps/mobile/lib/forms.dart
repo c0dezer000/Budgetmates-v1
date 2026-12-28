@@ -1055,7 +1055,7 @@ class _EntryState extends State<EntryForm> {
         if (k == Adding.goal)
           note(
             context,
-            'Planning only. This target does not move or reserve cash.',
+            'Saving this goal moves no money. You can set money aside for it after.',
           ),
         if (k == null) ...[
           if (before.window == null)

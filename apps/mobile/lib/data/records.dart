@@ -7,7 +7,8 @@ import 'package:sqlite3/sqlite3.dart';
 
 import 'edits.dart';
 
-/// A savings target. It does not reserve money yet.
+/// A savings target. What is set aside for it is in an account of its own.
+/// The order of the goals is the order to fund them in.
 final class Goal {
   final String id;
   final String name;
@@ -175,8 +176,8 @@ final class Records {
         for (final (i, l) in e.lines.indexed) [e.id, i, l.account, l.amount],
     ],
     'goals': [
-      for (final g in goals)
-        [g.id, g.name, g.target, '${g.day}', g.removed ? 1 : 0],
+      for (final (i, g) in goals.indexed)
+        [g.id, g.name, g.target, '${g.day}', g.removed ? 1 : 0, i],
     ],
   };
 
@@ -391,6 +392,9 @@ const _versions = [
   ALTER TABLE schedules ADD COLUMN every_months INTEGER NOT NULL DEFAULT 1
     CHECK (every_months > 0);
   ''',
+  '''
+  ALTER TABLE goals ADD COLUMN place INTEGER NOT NULL DEFAULT 0;
+  ''',
 ];
 
 /// The encrypted file. Every save happens completely or not at all.
@@ -542,7 +546,7 @@ final class RecordFile {
           ]),
         ),
         goals: [
-          for (final r in _all('goals', 'rowid'))
+          for (final r in _all('goals', 'place, rowid'))
             Goal(
               r[0]! as String,
               r[1]! as String,

@@ -35,10 +35,15 @@ String accountUse(Account a) => a.owed
     ? 'Free to spend'
     : 'Set aside';
 
-/// The accounts money can come from or go to.
-List<Account> openAccounts(Plan plan, {bool debts = true}) => [
+/// The accounts money can come from or go to. Money for a goal moves only
+/// through that goal.
+List<Account> openAccounts(
+  Plan plan, {
+  bool debts = true,
+  bool goals = false,
+}) => [
   for (final a in plan.accounts)
-    if (!a.archived && (debts || !a.owed)) a,
+    if (!a.archived && (debts || !a.owed) && (goals || !a.isGoal)) a,
 ];
 
 /// Lets the person choose an account. Empty while there is only one.
@@ -115,7 +120,7 @@ class AccountsSheet extends StatelessWidget {
           line('You owe', money(worth.owed)),
           line('Net worth', money(worth.total!)),
           space,
-          ...openAccounts(plan).map(row),
+          ...openAccounts(plan, goals: true).map(row),
           space,
           FilledButton(onPressed: add, child: const Text('Add account')),
           if (openAccounts(plan).length > 1) ...[
@@ -218,7 +223,9 @@ class _AccountSheetState extends State<AccountSheet> {
             ),
             const SizedBox(height: 8),
           ],
-          if (a.archived)
+          if (a.isGoal)
+            note(context, 'This held the money of a goal that is closed.')
+          else if (a.archived)
             OutlinedButton(
               onPressed: widget.archive,
               child: const Text('Bring back'),

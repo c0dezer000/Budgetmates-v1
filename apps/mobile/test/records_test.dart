@@ -168,11 +168,21 @@ void main() {
       expect(again.prefs.remind, {0, 3});
       expect((again.prefs.remindAt, again.prefs.lock), (1110, true));
     });
+    test('the order of goals survives a reopen', () {
+      final first = sample();
+      final trip = Goal('t', 'Trip', 500000, Day(2027, 9, 1));
+      open()
+        ..save(first.copy(goals: [...first.goals, trip]))
+        ..save(first.copy(goals: [trip, ...first.goals]))
+        ..close();
+      expect(open().read()!.goals.map((g) => g.name), ['Trip', 'Laptop']);
+    });
     test('records from before reminders open with both off', () {
       final old = open()..save(sample());
       for (final c in ['remind', 'remind_at', 'app_lock']) {
         old.db.execute('ALTER TABLE settings DROP COLUMN $c');
       }
+      old.db.execute('ALTER TABLE goals DROP COLUMN place');
       old.db.execute('ALTER TABLE schedules DROP COLUMN every_months');
       old.db.execute('DROP TABLE edits');
       old.db.execute('ALTER TABLE settings DROP COLUMN look');

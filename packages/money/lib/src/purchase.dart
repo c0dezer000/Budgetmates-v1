@@ -2,6 +2,7 @@ import 'account.dart';
 import 'journal.dart';
 import 'day.dart';
 import 'forecast.dart';
+import 'goals.dart';
 import 'plan.dart';
 import 'schedule.dart';
 
@@ -245,12 +246,7 @@ Plan buy(
 /// How much to put aside on each payday to have [price] by [day]. Null when no
 /// reliable pay with an amount comes before it.
 ({int paydays, int each})? saveFirst(Plan plan, Day today, int price, Day day) {
-  final paydays = {
-    for (final s in plan.schedules)
-      if (s.flow == Flow.income && s.reliable)
-        for (final o in s.through(day + -1))
-          if (o.day > today && plan.left(o) > 0) o.day,
-  }.length;
+  final paydays = paydaysBefore(plan, today, day).length;
   return paydays == 0
       ? null
       : (paydays: paydays, each: (price + paydays - 1) ~/ paydays);

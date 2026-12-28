@@ -51,6 +51,10 @@ final class Account {
     digits: digits,
   );
 
+  /// The account that holds the money set aside for a goal.
+  static String forGoal(String goal) => 'saved:goal-$goal';
+  bool get isGoal => id.startsWith('saved:goal-');
+
   bool get spendable => isCash(id);
   bool get owed => isDebt(id);
 

@@ -1,0 +1,124 @@
+import 'day.dart';
+
+/// What a scheduled amount does. Only income adds cash.
+enum Flow {
+  income('income'),
+  bill('expense'),
+  installment('loan'),
+  savings('savings');
+
+  /// The account on the other side of the cash movement.
+  final String account;
+  const Flow(this.account);
+  int signed(int amount) => this == income ? amount : -amount;
+}
+
+/// How often something repeats.
+final class Repeat {
+  final int? everyDays;
+  final List<int> monthDays;
+  const Repeat._(this.everyDays, this.monthDays);
+
+  static const once = Repeat._(null, []);
+  static const weekly = Repeat._(7, []);
+  static const everyTwoWeeks = Repeat._(14, []);
+
+  /// One or more days of the month. Day 31 means the last day of short months.
+  factory Repeat.monthly(List<int> days) {
+    final sorted = {...days}.toList()..sort();
+    if (sorted.isEmpty || sorted.first < 1 || sorted.last > 31) {
+      throw ArgumentError('Choose days of the month from 1 to 31');
+    }
+    return Repeat._(null, List.unmodifiable(sorted));
+  }
+}
+
+/// One dated amount from a schedule. The ID stays the same forever.
+typedef Occurrence = ({String id, Schedule schedule, Day day, int amount});
+
+/// A dated income, bill, installment plan or protected transfer.
+///
+/// To change future amounts or dates, end this schedule with [until] and start
+/// a new one. Editing it in place would break links to recorded payments.
+final class Schedule {
+  final String id;
+  final String name;
+  final Flow flow;
+  final int amount;
+  final Day first;
+  final Repeat repeat;
+
+  /// The number of occurrences, when it is fixed.
+  final int? times;
+
+  /// The last day it can occur.
+  final Day? until;
+
+  /// A different last amount. Needs [times].
+  final int? finalAmount;
+
+  /// Uncertain income is never counted as cash to come.
+  final bool reliable;
+
+  Schedule({
+    required this.id,
+    required this.name,
+    required this.flow,
+    required this.amount,
+    required this.first,
+    this.repeat = Repeat.once,
+    this.times,
+    this.until,
+    this.finalAmount,
+    this.reliable = true,
+  }) {
+    if (id.isEmpty || id.contains('@')) {
+      throw ArgumentError('A schedule needs an ID without @');
+    }
+    if (amount <= 0 || (finalAmount ?? 1) <= 0) {
+      throw ArgumentError('A scheduled amount must be more than 0');
+    }
+    if ((times ?? 1) < 1) throw ArgumentError('It must occur at least once');
+    if (finalAmount != null && times == null) {
+      throw ArgumentError('A final amount needs a fixed number of payments');
+    }
+  }
+
+  /// Every occurrence from the first one through [end], in date order.
+  Iterable<Occurrence> through(Day end) sync* {
+    var count = 0;
+    for (final (key, day) in _days()) {
+      if (day > end ||
+          (until != null && day > until!) ||
+          (times != null && count == times)) {
+        return;
+      }
+      count++;
+      yield (
+        id: '$id@$key',
+        schedule: this,
+        day: day,
+        amount: count == times ? finalAmount ?? amount : amount,
+      );
+    }
+  }
+
+  Iterable<(String, Day)> _days() sync* {
+    if (repeat.monthDays.isNotEmpty) {
+      for (var i = first.year * 12 + first.month - 1; ; i++) {
+        final year = i ~/ 12, month = i % 12 + 1;
+        for (final d in repeat.monthDays) {
+          final day = Day.clamped(year, month, d);
+          // The key keeps the chosen day, so 30 and 31 stay apart in February.
+          if (day >= first) yield (isoDay(year, month, d), day);
+        }
+      }
+    }
+    final step = repeat.everyDays;
+    yield ('$first', first);
+    if (step == null) return;
+    for (var day = first + step; ; day += step) {
+      yield ('$day', day);
+    }
+  }
+}

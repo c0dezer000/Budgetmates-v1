@@ -1,0 +1,211 @@
+import 'day.dart';
+import 'plan.dart';
+import 'schedule.dart';
+
+/// A dated cash movement that has not happened yet.
+final class CashEvent {
+  final String id;
+  final String name;
+
+  /// The day it counts. Overdue items count today.
+  final Day day;
+
+  /// The day it was due.
+  final Day due;
+
+  /// Below 0 when cash goes out.
+  final int amount;
+  const CashEvent(this.id, this.name, this.day, this.due, this.amount);
+
+  /// Cash out comes first on the same day.
+  static int order(CashEvent a, CashEvent b) {
+    final byDay = a.day.compareTo(b.day);
+    if (byDay != 0) return byDay;
+    final byAmount = a.amount.compareTo(b.amount);
+    return byAmount != 0 ? byAmount : a.id.compareTo(b.id);
+  }
+}
+
+/// A stretch below the buffer, and its worst point.
+final class Dip {
+  final Day start;
+  final Day day;
+  final int cash;
+  final int buffer;
+
+  /// The day cash was back at the buffer. Null when it never came back.
+  final Day? recovered;
+  const Dip(this.start, this.day, this.cash, this.buffer, [this.recovered]);
+  int get bufferGap => buffer - cash;
+
+  /// Real missing cash. Dipping into the buffer alone is not a shortfall.
+  int get cashShort => cash < 0 ? -cash : 0;
+}
+
+/// Everything unpaid or still to come through [end].
+({List<CashEvent> events, List<Occurrence> missedPay}) upcoming(
+  Plan plan,
+  Day today,
+  Day end,
+) {
+  final events = <CashEvent>[], missed = <Occurrence>[];
+  for (final s in plan.schedules) {
+    for (final o in s.through(end)) {
+      final left = plan.left(o);
+      if (left == 0) continue;
+      if (s.flow == Flow.income) {
+        if (!s.reliable) continue;
+        if (o.day < today) {
+          missed.add(o);
+          continue;
+        }
+      }
+      events.add(
+        CashEvent(
+          o.id,
+          s.name,
+          o.day < today ? today : o.day,
+          o.day,
+          s.flow.signed(left),
+        ),
+      );
+    }
+  }
+  events.sort(CashEvent.order);
+  return (events: events, missedPay: missed);
+}
+
+/// Cash day by day from [today] through [end].
+final class Forecast {
+  final Day today;
+  final Day end;
+  final int opening;
+  final int buffer;
+  final List<CashEvent> events;
+
+  /// Reliable pay that never arrived. It is not counted.
+  final List<Occurrence> missedPay;
+
+  late final int lowest;
+  late final Day lowestDay;
+  late final List<Dip> dips;
+  late final Day? firstShort;
+
+  /// [events] must be sorted with [CashEvent.order].
+  Forecast.of({
+    required this.today,
+    required this.end,
+    required this.opening,
+    required this.buffer,
+    required Iterable<CashEvent> events,
+    this.missedPay = const [],
+  }) : events = List.unmodifiable(events) {
+    var cash = opening, low = opening, lowDay = today;
+    Day? short;
+    final found = <Dip>[];
+    Dip? open;
+    void look(Day day) {
+      if (cash < low) {
+        low = cash;
+        lowDay = day;
+      }
+      if (cash < 0) short ??= day;
+      if (cash >= buffer) {
+        if (open case final d?) {
+          found.add(Dip(d.start, d.day, d.cash, buffer, day));
+        }
+        open = null;
+      } else if (open == null) {
+        open = Dip(day, day, cash, buffer);
+      } else if (cash < open!.cash) {
+        open = Dip(open!.start, day, cash, buffer);
+      }
+    }
+
+    look(today);
+    for (final e in this.events) {
+      cash += e.amount;
+      look(e.day);
+    }
+    if (open != null) found.add(open!);
+    lowest = low;
+    lowestDay = lowDay;
+    firstShort = short;
+    dips = List.unmodifiable(found);
+  }
+
+  Day? get firstBelowBuffer => dips.isEmpty ? null : dips.first.start;
+
+  /// Cash at the end of [day].
+  int cashOn(Day day) => events
+      .takeWhile((e) => e.day <= day)
+      .fold(opening, (n, e) => n + e.amount);
+}
+
+/// Names what the person still has to enter before an answer is possible.
+List<String> missingFor(Plan plan) => [
+  if (plan.opening == null) 'cash today',
+  if (plan.buffer == null) 'buffer',
+];
+
+/// Null when cash or buffer was never entered. See [missingFor].
+Forecast? forecast(Plan plan, Day today, Day end) {
+  final cash = plan.cash, buffer = plan.buffer;
+  if (cash == null || buffer == null) return null;
+  final next = upcoming(plan, today, end);
+  return Forecast.of(
+    today: today,
+    end: end,
+    opening: cash,
+    buffer: buffer,
+    events: next.events,
+    missedPay: next.missedPay,
+  );
+}
+
+/// What can be spent before the next reliable pay arrives.
+final class Available {
+  /// What the person still has to enter. No amount is given until it is empty.
+  final List<String> missing;
+  final Day? payday;
+  final Forecast? _window;
+  const Available._(this.missing, this.payday, this._window);
+
+  /// The window that produced the answer, for the explanation screen.
+  Forecast? get window => missing.isEmpty ? _window : null;
+  int? get _room => window == null ? null : window!.lowest - window!.buffer;
+
+  int? get amount => _room == null ? null : (_room! < 0 ? 0 : _room);
+  int? get bufferGap => _room == null ? null : (_room! < 0 ? -_room! : 0);
+  int? get cashShort =>
+      window == null ? null : (window!.lowest < 0 ? -window!.lowest : 0);
+}
+
+/// Bills due on payday count, because they come before that day's pay.
+Available availableUntilPayday(Plan plan, Day today) {
+  Day? payday;
+  for (final s in plan.schedules) {
+    if (s.flow != Flow.income || !s.reliable) continue;
+    final far = today.addMonths(24);
+    for (final o in s.through(s.first > far ? s.first : far)) {
+      if (o.day < today || plan.left(o) == 0) continue;
+      if (payday == null || o.day < payday) payday = o.day;
+      break;
+    }
+  }
+  final missing = [...missingFor(plan), if (payday == null) 'next payday'];
+  if (missing.isNotEmpty) return Available._(missing, payday, null);
+  final all = forecast(plan, today, payday!)!;
+  return Available._(
+    const [],
+    payday,
+    Forecast.of(
+      today: today,
+      end: payday,
+      opening: all.opening,
+      buffer: all.buffer,
+      events: all.events.where((e) => e.amount < 0 || e.day < payday!),
+      missedPay: all.missedPay,
+    ),
+  );
+}

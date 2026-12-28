@@ -1,6 +1,6 @@
 # Status
 
-Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owner's first PC, without Android Studio.
+Updated 28 December 2026. Current phase: 1, money core. Phase 0 is built, but its pull request is not merged and has no Codex review yet. Work continues on the owner's first PC, without Android Studio.
 
 ## Phase 0
 
@@ -16,6 +16,28 @@ Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owne
 | 0.8 Run on the owner's phone | Main check passed on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. The owner saw ₱2,450 after a ₱350 expense. Not confirmed on the phone, skipped by the owner: the reversal in Activity, the ₱4,000 purchase, light mode. The reversal and purchase pass in the automated tests. Repeat all three on the phone in Phase 1 |
 
 First test run: 7 of 8 failed. Six found a real bug, where Save used the amount from the last drawn frame instead of the one in the box. That is fixed. One used a wide test window that hid the welcome button, so the test now uses a phone size.
+
+## Phase 1
+
+The owner put the v3 handoff first and the Codex review of Phase 0 later. Release 1 stays offline, as decided.
+
+| Task | State |
+|---|---|
+| 1.1 Money engine | Done in `packages/money`. The app does not use it yet |
+| 1.2 Encrypted database and safe move of the v1 plan | Next. New packages need checking first |
+| 1.3 Connect the app to the engine and database | After 1.2. Removes the old rules in budget.dart |
+| 1.4 Repeating pay and bills, part payments and cash correction on screen | After 1.3 |
+| 1.5 Repeat the skipped phone checks | After 1.4 |
+
+What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
+
+Rules to know:
+
+- Bills due on payday count before that pay. Overdue bills count today.
+- Late or uncertain pay is never counted. It is listed as missed.
+- Missing cash, buffer or payday gives no amount and names what is missing.
+- To change a repeating bill, end it and start a new one. Editing it would break links to its payments.
+- A safe day looks up to a year ahead and covers every installment, or 12 months, plus at least a month. It assumes pay arrives on time.
 
 ## Design differences to fix at the start of Phase 2
 

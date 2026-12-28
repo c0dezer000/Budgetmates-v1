@@ -1,0 +1,32 @@
+{
+  "about": "Owner decisions and missing data. Each case replaces the plan.",
+  "today": "2027-01-02",
+  "cases": [
+    {"name": "a bill due on payday counts before that pay", "ask": "available",
+     "plan": {"opening": 1000000, "buffer": 0, "schedules": [
+       {"id": "pay", "name": "Pay", "flow": "income", "amount": 500000, "first": "2027-01-15", "repeat": "once"},
+       {"id": "net", "name": "Internet", "flow": "bill", "amount": 300000, "first": "2027-01-15", "repeat": "once"}]},
+     "expect": {"available": 700000, "lowestDay": "2027-01-15"}},
+    {"name": "overdue bills count today", "ask": "available",
+     "plan": {"opening": 1000000, "buffer": 0, "schedules": [
+       {"id": "pay", "name": "Pay", "flow": "income", "amount": 500000, "first": "2027-01-15", "repeat": "once"},
+       {"id": "net", "name": "Internet", "flow": "bill", "amount": 300000, "first": "2026-12-20", "repeat": "once"}]},
+     "expect": {"available": 700000, "lowestDay": "2027-01-02"}},
+    {"name": "late and uncertain pay is never counted", "ask": "forecast", "until": "2027-01-31",
+     "plan": {"opening": 1000000, "buffer": 0, "schedules": [
+       {"id": "late", "name": "Late pay", "flow": "income", "amount": 500000, "first": "2026-12-30", "repeat": "once"},
+       {"id": "gig", "name": "Side job", "flow": "income", "amount": 400000, "first": "2027-01-10", "repeat": "once", "reliable": false}]},
+     "expect": {"cashOn": {"2027-01-31": 1000000}, "missedPay": ["late@2026-12-30"]}},
+    {"name": "a buffer gap is not a cash shortfall", "ask": "available",
+     "plan": {"opening": 100000, "buffer": 150000, "schedules": [{"id": "pay", "name": "Pay", "flow": "income", "amount": 500000, "first": "2027-01-15", "repeat": "once"}]},
+     "expect": {"available": 0, "bufferGap": 50000, "cashShort": 0}},
+    {"name": "missing data is named", "ask": "available", "plan": {"opening": null, "buffer": null, "schedules": []},
+     "expect": {"available": null, "missing": ["cash today", "buffer", "next payday"]}},
+    {"name": "zero cash is an answer, not missing", "ask": "available",
+     "plan": {"opening": 0, "buffer": 0, "schedules": [{"id": "pay", "name": "Pay", "flow": "income", "amount": 500000, "first": "2027-01-15", "repeat": "once"}]},
+     "expect": {"available": 0, "missing": []}},
+    {"name": "no safe day is said plainly", "ask": "purchase", "purchase": {"day": "2027-01-02", "price": 99900000},
+     "plan": {"opening": 1000000, "buffer": 0, "schedules": [{"id": "pay", "name": "Pay", "flow": "income", "amount": 500000, "first": "2027-01-15", "repeat": {"monthly": [15]}}]},
+     "expect": {"safeDay": null}}
+  ]
+}

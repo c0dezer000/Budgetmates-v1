@@ -224,12 +224,7 @@ class _CashSheetState extends State<CashSheet> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 2, 14, 0),
                   child: Text(
-                    [
-                      d.lowest < 0
-                          ? 'Cash short ${money(-d.lowest)}'
-                          : '${money(f.buffer - d.lowest)} below buffer',
-                      if (d.closing > d.lowest) 'until your pay arrives',
-                    ].join(' '),
+                    shortfall(d.lowest, d.closing, f.buffer, money),
                     style: TextStyle(
                       fontSize: 13,
                       color: Theme.of(context).colorScheme.error,
@@ -384,3 +379,16 @@ class _CurvePainter extends CustomPainter {
   @override
   bool shouldRepaint(_CurvePainter old) => old.f != f || old.colors != colors;
 }
+
+/// Says how far below 0 or below the buffer a day gets.
+String shortfall(
+  int lowest,
+  int closing,
+  int buffer,
+  String Function(int) money,
+) => [
+  lowest < 0
+      ? 'Cash short ${money(-lowest)}'
+      : '${money(buffer - lowest)} below buffer',
+  if (closing > lowest) 'until your pay arrives',
+].join(' ');

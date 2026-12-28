@@ -392,7 +392,10 @@ class EntryForm extends StatefulWidget {
   /// Null checks a price and saves nothing.
   final Adding? kind;
   final SaveRecords save;
-  const EntryForm(this.records, this.kind, this.save, {super.key});
+
+  /// The date to start with.
+  final Day? on;
+  const EntryForm(this.records, this.kind, this.save, {this.on, super.key});
   @override
   State<EntryForm> createState() => _EntryState();
 }
@@ -403,7 +406,7 @@ class _EntryState extends State<EntryForm> {
   final id = newId();
   late Day? date = widget.kind == Adding.pay
       ? widget.records.plan.nextPayday
-      : null;
+      : widget.on;
   late Often often = widget.kind == Adding.pay ? Often.twiceMonth : Often.once;
   bool monthEnd = false;
   bool busy = false;

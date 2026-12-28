@@ -5,6 +5,12 @@ import 'package:budgetmates_money/budgetmates_money.dart';
 /// Today in Manila, wherever the phone is.
 Day today() => Day.manila(DateTime.now());
 
+String monthLabel(Day d) {
+  const months =
+      'January February March April May June July August September October November December';
+  return '${months.split(' ')[d.month - 1]} ${d.year}';
+}
+
 String dateLabel(Day d) {
   const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec';
   return '${months.split(' ')[d.month - 1]} ${d.dayOfMonth}, ${d.year}';

@@ -5,6 +5,7 @@ import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
 import 'activity.dart';
+import 'calendar.dart';
 import 'cash.dart';
 import 'data/record_book.dart';
 import 'data/records.dart';
@@ -43,6 +44,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   /// Why the records could not be opened.
   String? problem;
   bool loading = true, failed = false, saving = false, hidden = false;
+  bool calendar = false;
   int tab = 0;
   Day clock = today();
   late final Timer timer;
@@ -167,9 +169,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     return !hidden;
   }
 
-  void enter(Adding? kind) {
+  void enter(Adding? kind, {Day? on}) {
     if (kind == null && !shown('use the purchase preview')) return;
-    sheet(EntryForm(r, kind, save));
+    sheet(EntryForm(r, kind, save, on: on));
   }
 
   void settings() {
@@ -760,21 +762,47 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             ),
           ]),
           space,
-          if (pays.isNotEmpty) ...[
-            heading('Pay', size: 21),
-            space,
-            ...pays.map(dueTile),
-            space,
-            heading('Bills', size: 21),
-            space,
-          ],
-          if (bills.isEmpty)
-            note(
-              context,
-              'No bills scheduled. Include every obligation before relying on your limit.',
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (name, value) in const [
+                ('List', false),
+                ('Calendar', true),
+              ])
+                ChoiceChip(
+                  label: Text(name),
+                  selected: calendar == value,
+                  onSelected: (_) => setState(() => calendar = value),
+                ),
+            ],
+          ),
+          space,
+          if (calendar)
+            CalendarView(
+              plan: plan,
+              now: clock,
+              money: money,
+              due: dueTile,
+              entry: entryTile,
+              addBill: (day) => enter(Adding.bill, on: day),
             )
-          else
-            ...bills.map(dueTile),
+          else ...[
+            if (pays.isNotEmpty) ...[
+              heading('Pay', size: 21),
+              space,
+              ...pays.map(dueTile),
+              space,
+              heading('Bills', size: 21),
+              space,
+            ],
+            if (bills.isEmpty)
+              note(
+                context,
+                'No bills scheduled. Include every obligation before relying on your limit.',
+              )
+            else
+              ...bills.map(dueTile),
+          ],
           space,
           buttons([
             OutlinedButton(

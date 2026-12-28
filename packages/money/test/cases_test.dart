@@ -143,6 +143,24 @@ Json answer(Json c, Plan p, Day today) {
                   ['${d.day}', d.opening, d.lowest, d.closing],
               ],
       });
+    case 'calendar':
+      final m = calendarMonth(p, today, Day.parse(c['month'] as String));
+      final byDay = {for (final d in m.days) '${d.day}': d};
+      Json pick(String k, Object? Function(CalendarDay) of) => {
+        for (final day in (want[k] as Json? ?? {}).keys) day: of(byDay[day]!),
+      };
+      facts.addAll({
+        'count': m.days.length,
+        'missing': m.missing,
+        'knownUntil': m.knownUntil.toString(),
+        'cash': pick(
+          'cash',
+          (d) => d.closing == null ? null : [d.opening, d.lowest, d.closing],
+        ),
+        'due': pick('due', (d) => [for (final e in d.events) e.id]),
+        'waiting': pick('waiting', (d) => [for (final e in d.waiting) e.id]),
+        'recorded': pick('recorded', (d) => [for (final e in d.entries) e.id]),
+      });
     case 'forecast':
       final f = forecast(p, today, Day.parse(c['until'] as String))!;
       facts.addAll(forecastFacts(f, want));
@@ -184,7 +202,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 5));
+  test('case files are found', () => expect(files.length, 6));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

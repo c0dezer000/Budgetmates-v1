@@ -33,6 +33,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.1 Design fixes | Done, version 0.5.1. The app icon is the logo on white, chosen by the owner. Every tab, sheet and the welcome screen follow the approved picture in light and dark. Drawn on the PC and checked at 320, 390 and 430 with large text. Not checked on a phone |
 | 2.2 Cash by date on Home (H01 in part, H02) | Done, version 0.6.0. Home draws cash by date. The breakdown switches between today, until payday and the month, lists every date with what is due and left, and names the first bill that breaks the buffer. Each row opens its bill or pay. Not checked on a phone |
 | 2.3 Activity search and correction (T01, T02, T05 in part) | Done, version 0.7.0. Search by name, amount or date, filters by kind and date, entries grouped by day, and a way to correct an entry. Not checked on a phone |
+| 2.4 Planner calendar (P01 in part) | Done, version 0.8.0. Planner switches between the list and a month calendar. Each day shows bills, pay and days below the buffer. Tapping a day shows cash before and after, what is due, what was recorded, and a button to add a bill on that date. Not checked on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -96,6 +97,13 @@ How corrections work:
 - A payment keeps its bill, name and direction, and cannot go above what was due. A cash correction can only be reversed.
 - Searching for an amount is off while amounts are hidden.
 - Activity shows 100 entries at a time. Filters by account, category and payment method come once those records exist. Receipt photos, notes and transfers are separate Phase 2 tasks. New entries are still dated today.
+
+How the calendar works:
+
+- Past days use recorded entries, from the first entry on. Later days use the forecast, with bills before pay.
+- Overdue bills count today. Late pay stays on its own day and is not in the cash until recorded.
+- Cash is left blank after the last date it can be known, and the screen says which pay is missing.
+- It goes back to the month of the first entry and 24 months ahead. Contributions come in Phase 5 and deliveries in Phase 6.
 
 ## Design differences that remain
 

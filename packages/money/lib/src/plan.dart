@@ -168,6 +168,26 @@ final class Plan {
     return _change(schedule, at.slot, at.slot.amount, at.slot.day, false);
   }
 
+  /// Leaves out this date and the later ones before [until], up to a year.
+  /// Dates with something recorded stay.
+  Plan pause(String id, Day until) {
+    final (schedule, at) = _date(id);
+    final from = at.slot.day;
+    if (until <= from || until > from.addMonths(12)) {
+      throw ArgumentError('Choose a later day, within a year');
+    }
+    return [
+      for (final o in schedule.through(until + -1))
+        if (o.day >= from && (_settled[o.id] ?? 0) == 0) o.id,
+    ].fold(this, (plan, id) => plan.skip(id));
+  }
+
+  /// Brings back every skipped date from [day] on.
+  Plan resume(String scheduleId, Day day) =>
+      skipped(scheduleId)
+          .where((o) => o.day >= day)
+          .fold(this, (plan, o) => plan.unskip(o.id));
+
   Plan _change(Schedule s, Slot at, int amount, Day day, bool skipped) {
     final usual = s.changing(at.key, null).find(at.key)!.slot;
     final Change change = (

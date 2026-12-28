@@ -10,6 +10,10 @@ Repeat repeat(Object? v) => switch (v) {
   null || 'once' => Repeat.once,
   'weekly' => Repeat.weekly,
   'two-weeks' => Repeat.everyTwoWeeks,
+  {'monthly': final List<dynamic> days, 'every': final int n} => Repeat.monthly(
+    days.cast<int>(),
+    every: n,
+  ),
   {'monthly': final List<dynamic> days} => Repeat.monthly(days.cast<int>()),
   _ => throw FormatException('Unknown repeat', v),
 };
@@ -81,6 +85,10 @@ Plan apply(Plan p, Json step, Day today) => switch (step) {
   ),
   {'refund': final String of, 'id': final String id, 'amount': final int n} =>
     p.refund(id, of, today, n),
+  {'pause': final String due, 'until': final String day} => p.pause(
+    due,
+    Day.parse(day),
+  ),
   {'change': final String due} => p.changeDate(
     due,
     amount: step['amount'] as int?,
@@ -286,7 +294,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 10));
+  test('case files are found', () => expect(files.length, 11));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

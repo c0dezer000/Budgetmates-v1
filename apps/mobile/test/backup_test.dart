@@ -119,6 +119,8 @@ void files() {
   test('only photos of saved entries are kept', () async {
     await book.addPhoto('p1', 'a', picture);
     await book.addPhoto('p2', 'draft', picture);
+    expect(await book.drafts({'b'}), ['a']);
+    expect(await book.drafts({'a', 'b'}), isEmpty);
     await book.keepPhotos({'a', 'b'});
     expect(await book.photos({'a', 'draft'}), ['p1']);
   });

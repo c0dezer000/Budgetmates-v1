@@ -39,6 +39,9 @@ abstract interface class Phone {
 
   /// Uses the phone's own camera or gallery, so the app needs no permission.
   Future<List<Uint8List>> pickPhotos({required bool camera});
+
+  /// Photos taken just before Android closed the app.
+  Future<List<Uint8List>> lostPhotos();
 }
 
 /// Used when no phone is given. It never unlocks anything.
@@ -60,6 +63,8 @@ final class NoPhone implements Phone {
   Future<File?> openFile() async => null;
   @override
   Future<List<Uint8List>> pickPhotos({required bool camera}) async => [];
+  @override
+  Future<List<Uint8List>> lostPhotos() async => [];
 }
 
 final class DevicePhone implements Phone {
@@ -155,6 +160,13 @@ final class DevicePhone implements Phone {
     final copy = File('${folder.path}/open.backup');
     final chosen = await _files.invokeMethod<bool>('open', {'path': copy.path});
     return chosen ?? false ? copy : null;
+  }
+
+  @override
+  Future<List<Uint8List>> lostPhotos() async {
+    if (!Platform.isAndroid) return [];
+    final lost = await ImagePicker().retrieveLostData();
+    return [for (final f in lost.files ?? <XFile>[]) await f.readAsBytes()];
   }
 
   @override

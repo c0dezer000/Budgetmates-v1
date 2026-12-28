@@ -28,6 +28,8 @@ String newId() {
 
 /// Empty for something that happens once.
 String repeatLabel(Repeat r) => switch ((r.everyDays, r.monthDays.length)) {
+  _ when r.everyMonths == 3 => 'Every 3 months',
+  _ when r.everyMonths == 12 => 'Every year',
   (7, _) => 'Every week',
   (14, _) => 'Every 2 weeks',
   (_, 1) => 'Every month',

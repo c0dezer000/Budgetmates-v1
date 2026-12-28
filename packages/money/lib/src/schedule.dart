@@ -18,12 +18,19 @@ enum Flow {
 final class Repeat {
   final int? everyDays;
   final List<int> monthDays;
-  const Repeat._(this.everyDays, this.monthDays);
 
-  /// Rebuilds a saved rule from [everyDays] and [monthDays].
-  factory Repeat.saved(int? everyDays, List<int> monthDays) {
+  /// How many months apart: 1, 3 or 12.
+  final int everyMonths;
+  const Repeat._(this.everyDays, this.monthDays, [this.everyMonths = 1]);
+
+  /// Rebuilds a saved rule.
+  factory Repeat.saved(
+    int? everyDays,
+    List<int> monthDays, [
+    int everyMonths = 1,
+  ]) {
     if (monthDays.isNotEmpty && everyDays == null) {
-      return Repeat.monthly(monthDays);
+      return Repeat.monthly(monthDays, every: everyMonths);
     }
     return switch (everyDays) {
       null => once,
@@ -38,23 +45,32 @@ final class Repeat {
   static const everyTwoWeeks = Repeat._(14, []);
 
   /// One or more days of the month. Day 31 means the last day of short months.
-  factory Repeat.monthly(List<int> days) {
+  /// With [every] 3 or 12, it comes back after that many months.
+  factory Repeat.monthly(List<int> days, {int every = 1}) {
     final sorted = {...days}.toList()..sort();
     if (sorted.isEmpty || sorted.first < 1 || sorted.last > 31) {
       throw ArgumentError('Choose days of the month from 1 to 31');
     }
-    return Repeat._(null, List.unmodifiable(sorted));
+    if (![1, 3, 12].contains(every) || (every > 1 && sorted.length > 1)) {
+      throw ArgumentError('Choose one day every 1, 3 or 12 months');
+    }
+    return Repeat._(null, List.unmodifiable(sorted), every);
   }
 
   /// Monthly on the day of [first], and on [other] when there are two.
   /// [lastDay] keeps a month end such as Feb 28 at every month end.
-  factory Repeat.monthlyFrom(Day first, {int? other, bool lastDay = false}) {
+  factory Repeat.monthlyFrom(
+    Day first, {
+    int? other,
+    bool lastDay = false,
+    int every = 1,
+  }) {
     if (lastDay && !first.endsMonth) {
       throw ArgumentError('The first date is not the last day of its month');
     }
     final day = lastDay ? 31 : first.dayOfMonth;
     if (other == day) throw ArgumentError('Choose two different days');
-    return Repeat.monthly([day, ?other]);
+    return Repeat.monthly([day, ?other], every: every);
   }
 
   /// The first of the chosen month days after [day].
@@ -71,7 +87,9 @@ final class Repeat {
   bool get isOnce => everyDays == null && monthDays.isEmpty;
 
   bool sameAs(Repeat other) =>
-      everyDays == other.everyDays && '$monthDays' == '${other.monthDays}';
+      everyDays == other.everyDays &&
+      everyMonths == other.everyMonths &&
+      '$monthDays' == '${other.monthDays}';
 }
 
 /// One dated amount from a schedule. The ID stays the same forever.
@@ -232,12 +250,8 @@ final class Schedule {
 
   /// The date named [key] and the ones around it.
   ({Slot? before, Slot slot, Slot? after})? find(String key) {
-    // Keys hold the chosen day, which can be later than the real one.
-    final parts = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(key);
-    if (parts == null) return null;
-    final month = int.parse(parts[2]!);
-    if (month < 1 || month > 12) return null;
-    final end = Day.clamped(int.parse(parts[1]!), month, 31);
+    final end = _keyDay(key)?.monthEnd;
+    if (end == null) return null;
     Slot? before, found;
     for (final s in slots) {
       if (found != null) return (before: before, slot: found, after: s);
@@ -257,11 +271,29 @@ final class Schedule {
     today,
     first,
     for (final c in changes.values) ?c.day,
+    for (final MapEntry(:key, :value) in changes.entries)
+      if (value.skipped) ?_keyDay(key),
   ].reduce((a, b) => a > b ? a : b).addMonths(24);
+
+  /// Keys hold the chosen day, which can be later than the real one.
+  static Day? _keyDay(String key) {
+    final parts = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(key);
+    if (parts == null) return null;
+    final [year, month, day] = [
+      for (var i = 1; i < 4; i++) int.parse(parts[i]!),
+    ];
+    return month < 1 || month > 12 || day < 1 || day > 31
+        ? null
+        : Day.clamped(year, month, day);
+  }
 
   Iterable<(String, Day)> _days() sync* {
     if (repeat.monthDays.isNotEmpty) {
-      for (var i = first.year * 12 + first.month - 1; ; i++) {
+      for (
+        var i = first.year * 12 + first.month - 1;
+        ;
+        i += repeat.everyMonths
+      ) {
         final year = i ~/ 12, month = i % 12 + 1;
         for (final d in repeat.monthDays) {
           final day = Day.clamped(year, month, d);

@@ -25,16 +25,22 @@ enum Often {
   week('Every week'),
   twoWeeks('Every 2 weeks'),
   twiceMonth('Twice a month'),
-  month('Every month');
+  month('Every month'),
+  quarter('Every 3 months', 3),
+  year('Every year', 12);
 
   final String label;
-  const Often(this.label);
-  bool get monthly => this == twiceMonth || this == month;
+
+  /// Months between two dates, when it goes by month.
+  final int months;
+  const Often(this.label, [this.months = 1]);
+  bool get monthly => index >= twiceMonth.index;
 
   factory Often.of(Repeat r) => switch (r.everyDays) {
     7 => week,
     14 => twoWeeks,
     _ when r.isOnce => once,
+    _ when r.everyMonths > 1 => r.everyMonths == 3 ? quarter : year,
     _ => r.monthDays.length == 1 ? month : twiceMonth,
   };
 }
@@ -150,7 +156,7 @@ class _SetupState extends State<Setup> {
     Wrap(
       spacing: 8,
       children: [
-        for (final o in Often.values.reversed)
+        for (final o in Often.values.reversed.where((o) => o.months == 1))
           ChoiceChip(
             label: Text(o == Often.once ? 'Not regular' : o.label),
             selected: often == o,
@@ -474,6 +480,9 @@ class EntryForm extends StatefulWidget {
   /// The saved bill or pay to edit. Null adds a new one.
   final Occurrence? change;
 
+  /// The unfinished entry this continues. Its photos are already saved.
+  final String? draft;
+
   /// Shows and adds the receipt photos of the entry with this ID.
   final Widget Function(String id)? photos;
   const EntryForm(
@@ -482,11 +491,78 @@ class EntryForm extends StatefulWidget {
     this.save, {
     this.on,
     this.change,
+    this.draft,
     this.photos,
     super.key,
   });
   @override
   State<EntryForm> createState() => _EntryState();
+}
+
+/// Leaves a bill or pay out for a while.
+class PauseForm extends StatefulWidget {
+  final CashEvent item;
+  final SaveRecords save;
+  const PauseForm(this.item, this.save, {super.key});
+  @override
+  State<PauseForm> createState() => _PauseState();
+}
+
+class _PauseState extends State<PauseForm> {
+  Day? until;
+  bool busy = false;
+  String? error;
+
+  Future<void> submit() async {
+    final day = until;
+    if (day == null) return setState(() => error = 'Choose a date.');
+    setState(() => busy = true);
+    final ok = await widget.save(
+      (now) => now!.copy(plan: now.plan.pause(widget.item.id, day)),
+    );
+    if (!mounted) return;
+    if (ok) return closeSheet(context);
+    setState(() {
+      busy = false;
+      error = 'Could not save. Please retry.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    shrinkWrap: true,
+    padding: const EdgeInsets.all(20),
+    children: [
+      sheetTitle(context, 'Pause ${widget.item.name}'),
+      space,
+      note(
+        context,
+        'Dates before the day you choose are left out. Planner lists them, so you can bring them back. This does not cancel anything with the company.',
+      ),
+      space,
+      dateButton(
+        context,
+        until,
+        'Starts again',
+        true,
+        (d) => setState(() {
+          until = d;
+          error = null;
+        }),
+        from: widget.item.due + 1,
+        to: widget.item.due.addMonths(12),
+      ),
+      space,
+      if (error != null) ...[
+        Text(
+          error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        space,
+      ],
+      FilledButton(onPressed: busy ? null : submit, child: const Text('Pause')),
+    ],
+  );
 }
 
 class _EntryState extends State<EntryForm> {
@@ -495,7 +571,7 @@ class _EntryState extends State<EntryForm> {
   final memo = TextEditingController();
 
   /// Category, note, date and photos stay folded until they are wanted.
-  bool more = false;
+  late bool more = widget.draft != null;
   Category? category;
   Day day = today();
 
@@ -512,7 +588,7 @@ class _EntryState extends State<EntryForm> {
   );
   int? get gross =>
       widget.kind == Adding.pay ? parseCentavos(fullPay.text) : null;
-  final id = newId();
+  late final id = widget.draft ?? newId();
   late Day? date =
       old?.day ??
       (widget.kind == Adding.pay ? widget.records.plan.nextPayday : widget.on);
@@ -620,8 +696,8 @@ class _EntryState extends State<EntryForm> {
         return Repeat.weekly;
       case Often.twoWeeks:
         return Repeat.everyTwoWeeks;
-      case Often.month:
-        return Repeat.monthlyFrom(date!, lastDay: lastDay);
+      case Often.month || Often.quarter || Often.year:
+        return Repeat.monthlyFrom(date!, lastDay: lastDay, every: often.months);
       case Often.twiceMonth:
         final second = int.tryParse(other.text.trim());
         if (second == null) return null;

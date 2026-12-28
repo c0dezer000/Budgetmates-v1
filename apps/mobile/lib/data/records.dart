@@ -144,6 +144,7 @@ final class Records {
           _changes(s),
           s.pays,
           s.gross,
+          s.repeat.everyMonths,
         ],
     ],
     'inbox': [
@@ -214,8 +215,11 @@ abstract interface class RecordStore {
   Future<void> addPhoto(String id, String entry, Uint8List image);
   Future<void> removePhoto(String id);
 
-  /// Deletes the photos of entries that were never saved.
+  /// Deletes the photos of every entry that is not in [entries].
   Future<void> keepPhotos(Set<String> entries);
+
+  /// The entries with photos that are not in [entries], oldest first.
+  Future<List<String>> drafts(Set<String> entries);
 
   /// Writes a temporary file that only [password] opens.
   Future<File> backup(String password);
@@ -383,6 +387,10 @@ const _versions = [
   CREATE TRIGGER edits_kept BEFORE DELETE ON edits
     BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
   ''',
+  '''
+  ALTER TABLE schedules ADD COLUMN every_months INTEGER NOT NULL DEFAULT 1
+    CHECK (every_months > 0);
+  ''',
 ];
 
 /// The encrypted file. Every save happens completely or not at all.
@@ -495,7 +503,7 @@ final class RecordFile {
                 repeat: Repeat.saved(r[5] as int?, [
                   for (final d in (r[6]! as String).split(','))
                     if (d.isNotEmpty) int.parse(d),
-                ]),
+                ], r[15]! as int),
                 times: r[7] as int?,
                 until: _day(r[8]),
                 finalAmount: r[9] as int?,

@@ -55,6 +55,11 @@ class MemoryRecords implements RecordStore {
   @override
   Future<void> keepPhotos(Set<String> entries) async =>
       pictures.removeWhere((_, p) => !entries.contains(p.$1));
+  @override
+  Future<List<String>> drafts(Set<String> entries) async => {
+    for (final p in pictures.values)
+      if (!entries.contains(p.$1)) p.$1,
+  }.toList();
 
   /// The password of the last backup, and what a restore would bring.
   String? password;
@@ -134,6 +139,9 @@ class FakePhone implements Phone {
   }
 
   bool noCamera = false;
+  List<Uint8List> lost = [];
+  @override
+  Future<List<Uint8List>> lostPhotos() async => lost;
   final cameras = <bool>[];
   @override
   Future<void> hidePreview(bool hide) async => previewHidden = hide;

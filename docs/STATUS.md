@@ -42,6 +42,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.10 Accounts, opening balances, transfers and net worth (A05, H03, H04, T04, P05) | Done, version 0.14.0. The main cash account keeps the balance from setup. Tested on the PC, not on a phone |
 | 2.11 Income by month, alerts inbox and refunds (A06, H05, H07, T05) | Done, version 0.15.0. Quiet hours are not needed, because reminders come at one chosen time. Disputes and lender credits are in Phase 6. Tested on the PC, not on a phone |
 | 2.12 Setup checklist, full settings and history of changes (A04, A07, A08, R05, R06) | Done, version 0.16.0. Category rules wait for budgets in Phase 6, and reserve targets for Phase 3. The history starts when this version is installed. Tested on the PC, not on a phone |
+| 2.13 Yearly and quarterly bills, pausing, kept photo drafts (T07, C04, V02, V03, V07, E07, K04) | Done, version 0.17.0. Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -138,7 +139,7 @@ How receipt photos work:
 - They are resized to at most 2,000 pixels a side. The app sets no limit on how many. A full phone is reported and the entry is kept.
 - The phone's camera and photo chooser do the work, so the app asks for no camera or storage permission. Copies they leave in the app's cache are deleted after each use and on every start.
 - A corrected entry still shows the photos of the entry it replaced. Photos are not shown while amounts are hidden.
-- If Android closes the app while the camera is open, that photo is lost and must be taken again.
+- If Android closes the app while the camera is open, the photo is recovered on the next start as an unfinished entry. This uses the camera package's own recovery and still needs a real phone to prove it.
 - With app lock on, coming back from the camera, gallery or file chooser asks to unlock again.
 
 How editing bills and pay works:
@@ -150,9 +151,12 @@ How editing bills and pay works:
 - The database is now version 3. Earlier plans and backups upgrade when opened.
 - One older test depended on the calendar date and failed on 29 December. It is fixed. The app tests also pass as if on 2 and 31 January, 28 February and 30 April 2027.
 
-Still to do in Phase 2: pausing a bill and yearly bills (T07), and the closing checks C04, E07, K04, D04, V02, V03 and V07.
+Still to do in Phase 2: the private Android pilot on the owner's phone (D04) and the Codex review. Everything else is built.
 
-The database is now version 7. Refunds, accounts, alert choices and the history of changes travel in backups. Version 0.16.0 adds one row, "Finish your plan", and a bell to Home. The brief asks for both, but the approved picture does not show them.
+- A pause skips dates for up to a year. Dates with a recorded payment stay due.
+- Photos of an entry that was closed without saving now wait on Home as "Unfinished entry". Before 0.17.0 they were deleted. Typed text is not kept, only photos.
+
+The database is now version 8. Refunds, accounts, alert choices and the history of changes travel in backups. Version 0.16.0 adds one row, "Finish your plan", and a bell to Home. The brief asks for both, but the approved picture does not show them.
 
 ## Design differences that remain
 

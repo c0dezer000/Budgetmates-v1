@@ -100,9 +100,37 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
-    // Left behind only if the app stopped during a backup or restore.
+    start();
+  }
+
+  Future<void> start() async {
+    List<Uint8List> lost;
+    try {
+      lost = await widget.phone.lostPhotos();
+    } catch (_) {
+      lost = [];
+    }
+    // Left behind only if the app stopped during a backup, a restore or a
+    // photo.
     widget.store.clearTemp().ignore();
-    load();
+    if (!mounted) return;
+    await load();
+    if (lost.isEmpty || records == null) return;
+    try {
+      final entry = drafts.lastOrNull ?? newId();
+      for (final photo in lost) {
+        await widget.store.addPhoto(newId(), entry, photo);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Your last photo could not be kept. Take it again.'),
+          ),
+        );
+      }
+    }
+    await findDrafts();
   }
 
   void refresh() {
@@ -305,7 +333,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     if (!failed) {
-      dropDrafts();
+      await findDrafts();
+      if (!mounted) return;
       applyChoices();
       if (records?.prefs.lock != true) opened = true;
     }
@@ -397,7 +426,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     return !hidden;
   }
 
-  void enter(Adding? kind, {Day? on}) {
+  void enter(Adding? kind, {Day? on, String? draft}) {
     if (kind == null && !shown('use the purchase preview')) return;
     sheet(
       EntryForm(
@@ -405,6 +434,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         kind,
         save,
         on: on,
+        draft: draft,
         photos: (id) => Receipts(
           store: widget.store,
           phone: widget.phone,
@@ -414,18 +444,96 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           saved: false,
         ),
       ),
-    ).then((_) => dropDrafts());
+    ).then((_) => findDrafts());
   }
 
-  /// Photos are saved before their entry. This deletes the ones whose entry
-  /// was never saved.
-  void dropDrafts() {
-    // An entry on its way into the records still needs its photos. The next
-    // start checks again.
-    if (saving || records == null) return;
-    widget.store.keepPhotos({
-      for (final e in plan.journal.entries) e.id,
-    }).ignore();
+  /// Entries whose photos were saved before the entry itself.
+  List<String> drafts = const [];
+  Set<String> get entryIds => {for (final e in plan.journal.entries) e.id};
+
+  Future<void> findDrafts() async {
+    if (records == null) return;
+    List<String> next;
+    try {
+      next = await widget.store.drafts(entryIds);
+    } catch (_) {
+      // Opening an entry explains what is wrong with the photos.
+      return;
+    }
+    if (!mounted || records == null) return;
+    // An entry could have been saved while the photos were read.
+    setState(() => drafts = [...next.where((d) => !entryIds.contains(d))]);
+  }
+
+  void openDraft(String id) {
+    if (!shown('open this entry')) return;
+    sheet(
+      Builder(
+        builder: (c) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.all(20),
+          children: [
+            sheetTitle(c, 'Unfinished entry'),
+            space,
+            note(
+              c,
+              'You added photos but did not save the entry. No amount was recorded.',
+            ),
+            Receipts(
+              store: widget.store,
+              phone: widget.phone,
+              entry: id,
+              entries: {id},
+              confirm: confirm,
+              saved: false,
+            ),
+            space,
+            for (final (label, kind) in const [
+              ('Finish as expense', Adding.expense),
+              ('Finish as income', Adding.income),
+            ]) ...[
+              FilledButton(
+                onPressed: () {
+                  closeSheet(c);
+                  enter(kind, draft: id);
+                },
+                child: Text(label),
+              ),
+              const SizedBox(height: 8),
+            ],
+            OutlinedButton(
+              onPressed: () async {
+                if (!await confirm(
+                  'Delete these photos?',
+                  'They were never part of a saved entry. This cannot be undone.',
+                  'Delete',
+                )) {
+                  return;
+                }
+                try {
+                  await widget.store.keepPhotos({
+                    ...entryIds,
+                    for (final d in drafts)
+                      if (d != id) d,
+                  });
+                } catch (_) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Could not delete. Please retry.'),
+                      ),
+                    );
+                  }
+                  return;
+                }
+                if (c.mounted) closeSheet(c);
+              },
+              child: const Text('Delete photos'),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) => findDrafts());
   }
 
   void settings() {
@@ -961,6 +1069,16 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             },
             child: const Text('Edit'),
           ),
+          if (repeats) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () {
+                closeSheet(sheet);
+                this.sheet(PauseForm(item, save));
+              },
+              child: const Text('Pause'),
+            ),
+          ],
         ],
       ),
       button: repeats ? 'Stop repeating' : 'Remove',
@@ -996,17 +1114,33 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       o.amount,
       o.day,
       about: 'You skipped this date. It is not counted anywhere.',
-      first: (sheet) => Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: FilledButton(
-          onPressed: () async {
-            final ok = await save(
-              (now) => now!.copy(plan: now.plan.unskip(o.id)),
-            );
-            if (ok && sheet.mounted) closeSheet(sheet);
-          },
-          child: const Text('Bring back this date'),
-        ),
+      first: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () async {
+              final ok = await save(
+                (now) => now!.copy(plan: now.plan.unskip(o.id)),
+              );
+              if (ok && sheet.mounted) closeSheet(sheet);
+            },
+            child: const Text('Bring back this date'),
+          ),
+          if (plan.skipped(o.schedule.id).last.day > o.day) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () async {
+                final ok = await save(
+                  (now) =>
+                      now!.copy(plan: now.plan.resume(o.schedule.id, o.day)),
+                );
+                if (ok && sheet.mounted) closeSheet(sheet);
+              },
+              child: const Text('Bring back all from here'),
+            ),
+          ],
+        ],
       ),
     ),
   );
@@ -1418,6 +1552,15 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             ),
           ]),
           space,
+          for (final d in drafts.where((d) => !entryIds.contains(d)))
+            tile(
+              Icons.photo_camera_outlined,
+              3,
+              'Unfinished entry',
+              'Its photos are saved. Tap to finish',
+              null,
+              onTap: () => openDraft(d),
+            ),
           if (showsChecklist(r)) ...[
             tile(
               Icons.checklist_rounded,

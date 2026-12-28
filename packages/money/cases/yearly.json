@@ -1,0 +1,23 @@
+{
+  "about": "Bills every 3 months or every year, and pausing for a while.",
+  "today": "2027-01-02",
+  "plan": {
+    "opening": 1500000, "buffer": 100000,
+    "schedules": [
+      {"id": "pay", "name": "Pay", "flow": "income", "amount": 1500000, "first": "2027-01-15", "repeat": {"monthly": [1, 15]}},
+      {"id": "gym", "name": "Gym", "flow": "bill", "amount": 200000, "first": "2027-01-10", "repeat": {"monthly": [10]}},
+      {"id": "tax", "name": "Tax", "flow": "bill", "amount": 300000, "first": "2027-01-31", "repeat": {"monthly": [31], "every": 3}},
+      {"id": "ins", "name": "Insurance", "flow": "bill", "amount": 500000, "first": "2028-02-29", "repeat": {"monthly": [29], "every": 12}}
+    ]
+  },
+  "cases": [
+    {"name": "every 3 months keeps the month end", "ask": "calendar", "month": "2027-04-01", "expect": {"due": {"2027-04-30": ["tax@2027-04-31"]}}},
+    {"name": "and skips the months between", "ask": "calendar", "month": "2027-02-01", "expect": {"due": {"2027-02-28": []}}},
+    {"name": "a yearly bill comes back a year later, on the last day of February", "ask": "calendar", "month": "2029-02-01", "expect": {"due": {"2029-02-28": ["ins@2029-02-29"]}}},
+    {"name": "not the month after", "ask": "calendar", "month": "2028-03-01", "expect": {"due": {"2028-03-29": []}}},
+    {"name": "a paused bill leaves the limit", "ask": "available", "do": [{"pause": "gym@2027-01-10", "until": "2027-03-10"}], "expect": {"available": 1400000}},
+    {"name": "it stays away until its day", "ask": "calendar", "month": "2027-02-01", "do": [{"pause": "gym@2027-01-10", "until": "2027-03-10"}], "expect": {"due": {"2027-02-10": []}}},
+    {"name": "then it is due again", "ask": "calendar", "month": "2027-03-01", "do": [{"pause": "gym@2027-01-10", "until": "2027-03-10"}], "expect": {"due": {"2027-03-10": ["gym@2027-03-10"]}}},
+    {"name": "a part-paid date is not paused", "ask": "available", "do": [{"settle": "gym@2027-01-10", "id": "p", "amount": 50000}, {"pause": "gym@2027-01-10", "until": "2027-03-10"}], "expect": {"available": 1200000, "left": {"gym@2027-01-10": 150000}}}
+  ]
+}

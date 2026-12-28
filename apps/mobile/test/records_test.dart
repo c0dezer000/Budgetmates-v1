@@ -173,6 +173,7 @@ void main() {
       for (final c in ['remind', 'remind_at', 'app_lock']) {
         old.db.execute('ALTER TABLE settings DROP COLUMN $c');
       }
+      old.db.execute('ALTER TABLE schedules DROP COLUMN every_months');
       old.db.execute('DROP TABLE edits');
       old.db.execute('ALTER TABLE settings DROP COLUMN look');
       old.db.execute('ALTER TABLE settings DROP COLUMN checklist');
@@ -194,6 +195,27 @@ void main() {
       expect(again.sameAs(sample()), isTrue);
       expect(again.prefs.remind, isEmpty);
       expect(again.prefs.lock, isFalse);
+    });
+    test('a yearly bill comes back yearly', () {
+      final base = sample();
+      final next = base.copy(
+        plan: base.plan.addSchedule(
+          Schedule(
+            id: 'year',
+            name: 'Insurance',
+            flow: Flow.bill,
+            amount: 5,
+            first: today,
+            repeat: Repeat.monthly([2], every: 12),
+          ),
+        ),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.schedules.last.repeat.everyMonths, 12);
     });
     test('every change is written down once and cannot be edited', () {
       final base = sample();

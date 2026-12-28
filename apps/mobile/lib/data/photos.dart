@@ -73,12 +73,18 @@ final class PhotoFile {
 
   /// Deletes the photos of every entry that is not in [entries].
   void keep(Set<String> entries) {
-    for (final r in _db.select('SELECT DISTINCT entry FROM photos')) {
-      if (!entries.contains(r['entry'])) {
-        _db.execute('DELETE FROM photos WHERE entry = ?', [r['entry']]);
-      }
+    for (final entry in others(entries)) {
+      _db.execute('DELETE FROM photos WHERE entry = ?', [entry]);
     }
   }
+
+  /// The entries with photos that are not in [entries], oldest first.
+  List<String> others(Set<String> entries) => [
+    for (final r in _db.select(
+      'SELECT entry FROM photos GROUP BY entry ORDER BY min(rowid)',
+    ))
+      if (!entries.contains(r['entry'])) r['entry'] as String,
+  ];
 
   /// Copies every photo, one at a time, and returns how many.
   int copyTo(PhotoFile other) {

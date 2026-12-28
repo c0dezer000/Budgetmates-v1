@@ -61,7 +61,7 @@ void main() {
     expect(photos, findsOneWidget);
   });
 
-  testWidgets('photos of an entry that was not saved are deleted', (t) async {
+  testWidgets('photos of an entry that was not saved wait on Home', (t) async {
     final store = MemoryRecords(records());
     await t.open(store, phone: FakePhone()..picks = [dot]);
     await t.go('Income');
@@ -70,20 +70,47 @@ void main() {
     await t.go('Choose photos');
     expect(store.pictures, hasLength(1));
     await t.go(find.byTooltip('Close'));
-    expect(store.pictures, isEmpty);
     expect(store.saves, 0);
+    await t.quit();
+    await t.open(store);
+    await t.go('Unfinished entry');
+    expect(photos, findsOneWidget);
+    await t.go('Finish as expense');
+    await t.fill('Name', 'Lunch');
+    await t.fill('Amount', '350');
+    expect(photos, findsOneWidget);
+    await t.go('Save expense');
+    expect(find.text('Unfinished entry'), findsNothing);
+    final e = store.value!.plan.journal.entries.single;
+    expect(store.pictures.values.single.$1, e.id);
+    expect(find.text('₱2,450'), findsOneWidget);
   });
 
-  testWidgets('photos left by a stopped app are deleted, others stay', (
-    t,
-  ) async {
+  testWidgets('unfinished photos are deleted only when asked', (t) async {
     final r = records();
     final store = MemoryRecords(
       r.copy(plan: r.plan.spend('l', today(), 'Lunch', 35000)),
     );
     store.pictures.addAll({'a': ('l', dot), 'b': ('gone', dot)});
     await t.open(store);
+    expect(store.pictures.keys, ['a', 'b']);
+    await t.go('Unfinished entry');
+    await t.go('Delete photos');
+    await t.go('Cancel');
+    expect(store.pictures, hasLength(2));
+    await t.go('Delete photos');
+    await t.go('Delete');
     expect(store.pictures.keys, ['a']);
+    expect(find.text('Unfinished entry'), findsNothing);
+  });
+
+  testWidgets('a photo taken as Android closed the app is kept', (t) async {
+    final store = MemoryRecords(records());
+    await t.open(store, phone: FakePhone()..lost = [dot]);
+    expect(store.pictures, hasLength(1));
+    await t.go(find.byTooltip('Hide amounts'));
+    await t.go('Unfinished entry');
+    expect(photos, findsNothing);
   });
 
   testWidgets('closing during a save keeps its photos', (t) async {

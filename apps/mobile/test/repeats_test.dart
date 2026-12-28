@@ -95,7 +95,7 @@ extension on WidgetTester {
   }
 
   Future<void> planner() => go(Icons.calendar_month_outlined);
-  Future<void> activity() => go(Icons.swap_vert);
+  Future<void> activity() => go(Icons.swap_horiz);
   Future<void> home() => go(Icons.home_outlined);
 }
 
@@ -175,7 +175,7 @@ void main() {
     expect(store.value!.plan.cash, 2100000);
     expect(find.text('₱8,800'), findsOneWidget);
     expect(find.text('₱4,000'), findsOneWidget);
-    await tester.go('See breakdown  →');
+    await tester.go('See breakdown');
     expect(find.textContaining('not counted'), findsOneWidget);
   });
 

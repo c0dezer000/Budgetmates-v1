@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:material_ui/material_ui.dart';
@@ -125,16 +126,32 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
-    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    elevation: 0,
+    backgroundColor: Colors.transparent,
+    barrierColor: const Color(0x8c031e20),
     builder: (c) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+      // Clear of the keyboard, or of the phone's own bottom bar.
+      padding: EdgeInsets.fromLTRB(
+        12,
+        0,
+        12,
+        12 +
+            max(
+              MediaQuery.viewInsetsOf(c).bottom,
+              MediaQuery.viewPaddingOf(c).bottom,
+            ),
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(c).height * .84,
           maxWidth: 540,
         ),
-        child: child,
+        child: Material(
+          color: Theme.of(c).scaffoldBackgroundColor,
+          borderRadius: BorderRadius.circular(26),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
       ),
     ),
   );
@@ -193,9 +210,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     sheet(
       ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(21),
         children: [
-          heading('Until payday'),
+          sheetTitle(context, 'Until payday'),
           space,
           line('Cash today', money(plan.cash!)),
           line('Bills until payday', money(-a.due!)),
@@ -290,41 +307,57 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     int amount, {
     bool crossed = false,
     VoidCallback? onTap,
-  }) => InkWell(
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.all(15),
-      child: Row(
-        children: [
-          badge(icon, color: color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  }) {
+    final style = TextStyle(
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+      decoration: crossed ? TextDecoration.lineThrough : null,
+    );
+    // With large text, the amount goes under the name so both stay readable.
+    final large = MediaQuery.textScalerOf(context).scale(10) > 12;
+    final value = Text(
+      money(amount),
+      textAlign: large ? TextAlign.start : TextAlign.end,
+      style: style,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Material(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(17),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 17),
+            child: Row(
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                badge(icon, color: color),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: style),
+                      note(context, detail, size: 13),
+                      if (large) value,
+                    ],
                   ),
                 ),
-                note(context, detail),
-                Text(
-                  money(amount),
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    decoration: crossed ? TextDecoration.lineThrough : null,
+                if (!large) ...[
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: value,
                   ),
-                ),
+                ],
               ],
             ),
           ),
-          if (onTap != null) const Icon(Icons.chevron_right),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   /// A bill to pay, or pay to receive.
   Widget dueTile(CashEvent item) {
@@ -442,7 +475,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                   : 'Record full payment today',
             ),
           ),
-          TextButton(
+          const SizedBox(height: 8),
+          OutlinedButton(
             onPressed: () {
               closeSheet(sheet);
               recordPart(item);
@@ -507,14 +541,15 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         padding: const EdgeInsets.all(20),
         shrinkWrap: true,
         children: [
-          heading(title),
+          sheetTitle(c, title),
           space,
           heading(money(amount), size: 30),
           note(context, dateLabel(day)),
           space,
           if (about != null) note(context, about),
           ?first?.call(c),
-          TextButton(
+          space,
+          OutlinedButton(
             onPressed: () async {
               final before = records;
               if (await confirm(question, warning, 'Confirm') &&
@@ -536,8 +571,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final gap = a.bufferGap ?? 0, short = a.cashShort ?? 0;
     return Horizon(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(19, 16, 16, 14),
-        child: DefaultTextStyle(
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+        child: DefaultTextStyle.merge(
           style: const TextStyle(color: Colors.white, fontSize: 15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -586,9 +621,13 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                                 : a.amount!,
                           ),
                     style: const TextStyle(
-                      fontSize: 42,
+                      fontSize: 39,
+                      height: 1.1,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: -1.4,
+                      letterSpacing: -1.75,
+                      shadows: [
+                        Shadow(color: Color(0x88003737), blurRadius: 14),
+                      ],
                     ),
                   ),
                 ),
@@ -599,14 +638,22 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                     ? 'Log income separately'
                     : 'Before ${dateLabel(a.payday!)}',
               ),
-              const SizedBox(height: 26),
-              FilledButton.tonal(
+              const SizedBox(height: 25),
+              FilledButton.icon(
                 onPressed: stale ? settings : explain,
                 style: FilledButton.styleFrom(
                   backgroundColor: mint,
-                  foregroundColor: ink,
+                  foregroundColor: const Color(0xff004d46),
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: const StadiumBorder(),
                 ),
-                child: Text(stale ? 'Set next payday' : 'See breakdown  →'),
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                label: Text(
+                  stale ? 'Set next payday' : 'See breakdown',
+                  style: const TextStyle(fontSize: 14),
+                ),
               ),
             ],
           ),
@@ -621,17 +668,20 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
             child: Column(
               children: [
                 badge(icon, color: color),
                 const SizedBox(height: 7),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
+                // Large text shrinks to fit instead of splitting a word.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ],
@@ -639,11 +689,12 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           ),
         ),
       );
-  Widget action(String label, IconData icon, VoidCallback onTap) => ListTile(
-    leading: Icon(icon),
-    title: Text(label),
-    trailing: const Icon(Icons.chevron_right),
-    onTap: onTap,
+
+  /// Buttons as wide as the page, one under the other.
+  Widget buttons(List<Widget> all) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: all,
   );
   List<Widget> page() {
     final bills = nextDue(plan, clock), pays = nextPay(plan, clock);
@@ -654,29 +705,25 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     switch (tab) {
       case 1:
         return [
-          heading('Activity', size: 30),
+          heading('Activity', size: 29),
           space,
           line('Opening cash', money(plan.opening!)),
           line('Current cash', money(plan.cash!)),
           space,
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton(
-                onPressed: () => enter(Adding.expense),
-                child: const Text('Add expense'),
-              ),
-              OutlinedButton(
-                onPressed: () => enter(Adding.income),
-                child: const Text('Add income'),
-              ),
-              OutlinedButton(
-                onPressed: correctCash,
-                child: const Text('Correct cash'),
-              ),
-            ],
-          ),
+          buttons([
+            FilledButton(
+              onPressed: () => enter(Adding.expense),
+              child: const Text('Add expense'),
+            ),
+            OutlinedButton(
+              onPressed: () => enter(Adding.income),
+              child: const Text('Add income'),
+            ),
+            OutlinedButton(
+              onPressed: correctCash,
+              child: const Text('Correct cash'),
+            ),
+          ]),
           space,
           if (ledger.isEmpty)
             note(context, 'Payments and reversals will appear here.')
@@ -685,32 +732,29 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         ];
       case 2:
         return [
-          heading('Planner', size: 30),
+          heading('Planner', size: 29),
           space,
           note(context, 'Bills and pay · Manila dates'),
           line('Until payday', due == null ? 'Set your payday' : money(due)),
           space,
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: () => enter(Adding.bill),
-                icon: const Icon(Icons.add),
-                label: const Text('Add bill'),
-              ),
-              OutlinedButton(
-                onPressed: () => enter(Adding.pay),
-                child: const Text('Add pay'),
-              ),
-            ],
-          ),
+          buttons([
+            FilledButton(
+              onPressed: () => enter(Adding.bill),
+              child: const Text('Add bill'),
+            ),
+            OutlinedButton(
+              onPressed: () => enter(Adding.pay),
+              child: const Text('Add pay'),
+            ),
+          ]),
           space,
           if (pays.isNotEmpty) ...[
-            heading('Pay', size: 20),
+            heading('Pay', size: 21),
+            space,
             ...pays.map(dueTile),
             space,
-            heading('Bills', size: 20),
+            heading('Bills', size: 21),
+            space,
           ],
           if (bills.isEmpty)
             note(
@@ -720,15 +764,16 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           else
             ...bills.map(dueTile),
           space,
-          action(
-            'Check a purchase',
-            Icons.shopping_bag_outlined,
-            () => enter(null),
-          ),
+          buttons([
+            OutlinedButton(
+              onPressed: () => enter(null),
+              child: const Text('Check a purchase'),
+            ),
+          ]),
         ];
       case 3:
         return [
-          heading('Goals', size: 30),
+          heading('Goals', size: 29),
           space,
           note(
             context,
@@ -743,33 +788,34 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               Adding.goal,
             )
           else ...[
-            FilledButton(
-              onPressed: () => enter(Adding.goal),
-              child: const Text('New goal'),
-            ),
+            buttons([
+              FilledButton(
+                onPressed: () => enter(Adding.goal),
+                child: const Text('New savings goal'),
+              ),
+            ]),
             space,
             ...goals.map(goalTile),
           ],
         ];
       case 4:
         return [
-          heading('Assistant', size: 30),
+          heading('Assistant', size: 29),
           space,
           note(context, 'Answers from this plan · calculated on your device'),
           space,
-          panel(context, [
-            action('How much can I spend?', Icons.wallet_outlined, explain),
-            action(
-              'Can I afford a purchase?',
-              Icons.shopping_bag_outlined,
-              () => enter(null),
-            ),
-            action('Which bills are due?', Icons.event_outlined, () => go(2)),
+          buttons([
+            for (final (label, onTap) in [
+              ('How much can I spend?', explain),
+              ('Can I afford a purchase?', () => enter(null)),
+              ('Which bills are due?', () => go(2)),
+            ])
+              OutlinedButton(onPressed: onTap, child: Text(label)),
           ]),
         ];
       default:
         return [
-          heading('Hello, ${r.name}', size: 26),
+          heading('Hello, ${r.name}', size: 29),
           note(context, 'Personal  ·  ${dateLabel(clock)}'),
           space,
           hero(),
@@ -807,15 +853,22 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           ]),
           space,
           if (arriving.isNotEmpty) ...[
-            heading('Has your pay arrived?', size: 20),
+            heading('Has your pay arrived?', size: 21),
             space,
-            panel(context, arriving.map(dueTile).toList()),
+            ...arriving.map(dueTile),
             space,
           ],
           Row(
             children: [
-              Expanded(child: heading('Upcoming bills', size: 20)),
-              TextButton(onPressed: () => go(2), child: const Text('See all')),
+              Expanded(child: heading('Upcoming bills', size: 21)),
+              TextButton(
+                onPressed: () => go(2),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 48),
+                ),
+                child: const Text('See all'),
+              ),
             ],
           ),
           if (bills.isEmpty)
@@ -826,9 +879,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               Adding.bill,
             )
           else
-            panel(context, bills.take(3).map(dueTile).toList()),
+            ...bills.take(3).map(dueTile),
           space,
-          heading('Cash overview', size: 20),
+          heading('Cash overview', size: 21),
           space,
           panel(context, [
             Padding(
@@ -846,7 +899,13 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             ),
           ]),
           space,
-          TextButton(onPressed: erase, child: const Text('Delete local plan')),
+          TextButton(
+            onPressed: erase,
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Delete local plan'),
+          ),
         ];
     }
   }
@@ -893,10 +952,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                         child: Row(
                           children: [
                             const Expanded(child: Brand()),
-                            IconButton(
-                              tooltip: 'Plan settings',
-                              onPressed: settings,
-                              icon: const Icon(Icons.tune_rounded),
+                            circleButton(
+                              context,
+                              'Plan settings',
+                              Icons.tune_rounded,
+                              settings,
                             ),
                           ],
                         ),
@@ -923,27 +983,37 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       ),
       bottomNavigationBar: !active
           ? null
-          : NavigationBar(
-              selectedIndex: tab,
-              onDestinationSelected: go,
-              labelBehavior: MediaQuery.sizeOf(context).width < 370
-                  ? NavigationDestinationLabelBehavior.onlyShowSelected
-                  : NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: [
-                for (int i = 0; i < 5; i++)
-                  NavigationDestination(
-                    icon: Icon(
-                      const [
-                        Icons.home_outlined,
-                        Icons.swap_vert,
-                        Icons.calendar_month_outlined,
-                        Icons.flag_outlined,
-                        Icons.auto_awesome_outlined,
-                      ][i],
-                    ),
-                    label: names[i],
+          : DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(
+                    color: Theme.of(context).colorScheme.outlineVariant,
                   ),
-              ],
+                ),
+              ),
+              child: NavigationBar(
+                selectedIndex: tab,
+                onDestinationSelected: go,
+                labelBehavior: MediaQuery.sizeOf(context).width < 370
+                    ? NavigationDestinationLabelBehavior.onlyShowSelected
+                    : NavigationDestinationLabelBehavior.alwaysShow,
+                destinations: [
+                  for (int i = 0; i < 5; i++)
+                    NavigationDestination(
+                      icon: Icon(
+                        const [
+                          Icons.home_outlined,
+                          Icons.swap_horiz,
+                          Icons.calendar_month_outlined,
+                          Icons.flag_outlined,
+                          Icons.auto_awesome_outlined,
+                        ][i],
+                      ),
+                      label: names[i],
+                    ),
+                ],
+              ),
             ),
     );
   }

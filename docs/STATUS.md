@@ -30,6 +30,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 1.5 Repeat the skipped phone checks | Done on 28 December 2026 with version 0.3.0 on the POCO X6 Pro. A new install opened empty. ₱15,000 cash, a ₱1,000 buffer and three bills gave ₱2,800. Undo restored the cash and kept both entries. A ₱4,000 price gave a ₱1,200 buffer gap on Jan 7 and lowest cash of −₱200, and Home still said ₱2,800 after. Light and dark mode both work. The owner entered the ₱350 expense, but ₱2,450 was not seen in a screenshot |
 | 1.6 Codex review of Phases 0 and 1 | Reviewed at 45983d0. All six findings were real and are fixed, each with a test that failed first. Codex could not run the Dart and Flutter checks, so it has not confirmed them |
 | 1.7 Twice-a-month pay in setup | Done, version 0.4.0. Tested on the PC, not on a phone |
+| 2.1 Design fixes | Done, version 0.5.0. Every tab, sheet and the welcome screen follow the approved picture in light and dark. Drawn on the PC and checked at 320, 390 and 430 with large text. Not checked on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -81,15 +82,13 @@ Rules to know:
 - To change a repeating bill, end it and start a new one. Editing it would break links to its payments.
 - A safe day looks up to a year ahead and covers every installment, or 12 months, plus at least a month. It assumes pay arrives on time.
 
-## Design differences to fix at the start of Phase 2
+## Design differences that remain
 
-Seen in drawn screens and on the phone:
-
-- Bills need separate white cards with the amount on the right. Activity, Planner and Goals need cards too.
-- The settings button needs its white circle, and the bottom bar should be white.
-- The purchase sheet needs its close button, red warning text, right-aligned amounts and outlined Close preview button.
-- The welcome headline should break after "you", and its button arrow belongs on the right.
-- The launcher icon is still Flutter's default.
+- The launcher icon is still Flutter's default. The owner is choosing a new one.
+- Field names sit on the field border, not above it as in the picture.
+- The background behind a sheet is dimmed but not blurred.
+- With large text, amounts go under the name so both stay readable.
+- Icons are Flutter's built-in set, so small shapes differ from the picture.
 
 ## Setting up another device
 
@@ -104,8 +103,8 @@ Seen in drawn screens and on the phone:
 
 - Repository: https://github.com/c0dezer000/Budgetmates-v1
 - `main` once held only AI Workspace files. Pull request 3 joined that history (last commit ff28bb3) and keeps only Budgetmates files. The old files stay in history.
-- The rule on `main` requires a pull request and four checks named check, gitleaks, gate/card-and-class and gate/reviews. The workflows behind them belonged to AI Workspace and are gone, so those checks cannot pass. The owner can bypass the rule when merging.
-- The new checks are named server and app. The owner still has to make them the required checks. Until then every pull request into `main` stays blocked without a bypass.
+- Pull request 5 merged Phases 0 and 1 into `main` on December 28, 2026.
+- The rule on `main` requires a pull request and the checks server and app. The owner approved replacing the four old AI Workspace checks.
 
 ## Notes for the next tasks
 
@@ -115,7 +114,6 @@ Seen in drawn screens and on the phone:
 - Release builds are still signed with the debug key. Phase 4 needs a real signing key, kept outside the repository. Never publish a release build before that.
 - The first phone test used ₱14,000 cash and a ₱0 buffer. The 0.3.0 test used the ₱15,000 and ₱1,000 of the plan.
 - The old app was uninstalled before 0.3.0 was installed, so its test plan was lost and the move from the first version could not be tried on the phone.
-- White cards on Activity, Planner and Goals come at the start of Phase 2.
 - An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. The same answers are now shared JSON cases in `packages/money/cases`.
 
 ## Open problems

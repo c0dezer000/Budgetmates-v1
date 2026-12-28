@@ -472,7 +472,7 @@ void main() {
 
     book = await start();
     expect(find.text('₱2,450'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.swap_vert));
+    await tester.tap(find.byIcon(Icons.swap_horiz));
     await tester.pumpAndSettle();
     expect(find.text('Lunch'), findsOneWidget);
     book.close();

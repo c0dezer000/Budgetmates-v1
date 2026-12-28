@@ -246,23 +246,31 @@ class _SetupState extends State<Setup> {
     children: [
       if (welcome) ...[
         const Brand(),
-        const SizedBox(height: 26),
+        const SizedBox(height: 22),
         const Horizon(),
         const SizedBox(height: 28),
-        heading('Know what you can spend.', size: 36),
+        heading('Know what you\ncan spend.', size: 38),
         space,
         note(
           context,
           'Plan around payday, protect your bills and see how a purchase fits before you buy it.',
+          size: 17,
         ),
         const SizedBox(height: 26),
         FilledButton.icon(
           onPressed: () => setState(() => welcome = false),
+          iconAlignment: IconAlignment.end,
           icon: const Icon(Icons.arrow_forward_rounded),
           label: const Text('Set up my budget'),
         ),
         space,
-        note(context, 'Personal plan  ·  PHP  ·  Saved on this device'),
+        Center(
+          child: note(
+            context,
+            'Personal plan  ·  PHP  ·  Manila time',
+            size: 13,
+          ),
+        ),
       ] else ...[
         if (old == null)
           Align(
@@ -273,7 +281,10 @@ class _SetupState extends State<Setup> {
               icon: const Icon(Icons.arrow_back),
             ),
           ),
-        heading(old == null ? 'Start with today' : 'Plan settings', size: 29),
+        if (old == null)
+          heading('Start with today', size: 29)
+        else
+          sheetTitle(context, 'Plan settings'),
         space,
         note(
           context,
@@ -494,7 +505,8 @@ class _EntryState extends State<EntryForm> {
       shrinkWrap: true,
       padding: const EdgeInsets.all(20),
       children: [
-        heading(
+        sheetTitle(
+          context,
           k == null
               ? 'Can I afford it?'
               : k == Adding.goal
@@ -502,6 +514,15 @@ class _EntryState extends State<EntryForm> {
               : 'Add ${k.name}',
         ),
         space,
+        if (k == null) ...[
+          note(
+            context,
+            longer
+                ? 'Paid in cash today. Checks a year ahead with entered bills, and regular pay if it comes on time. No money moves.'
+                : 'Immediate cash purchase${before.payday == null ? '' : ' before ${dateLabel(before.payday!)}'}. Includes only entered bills. No money moves.',
+          ),
+          space,
+        ],
         if (k != null) ...[
           TextField(
             controller: title,
@@ -583,13 +604,6 @@ class _EntryState extends State<EntryForm> {
             'Planning only. This target does not move or reserve cash.',
           ),
         if (k == null) ...[
-          note(
-            context,
-            longer
-                ? 'Paid in cash today. Checks a year ahead with entered bills, and regular pay if it comes on time. No money moves.'
-                : 'Immediate cash purchase${before.payday == null ? '' : ' · before ${dateLabel(before.payday!)}'}. Includes only entered bills. No money moves.',
-          ),
-          space,
           if (before.window == null)
             const Text('Update your payday in settings first.')
           else if (tried?.window case final window?) ...[
@@ -597,12 +611,17 @@ class _EntryState extends State<EntryForm> {
               gap > 0
                   ? '${noBuffer ? 'Cash short' : 'Buffer gap'} ${formatPesos(gap)}'
                   : '${formatPesos(tried!.amount!)} left to spend',
+              size: 21,
             ),
             if (dip?.start ?? window.firstBelowBuffer case final low?)
-              Text(
-                noBuffer
-                    ? 'Cash first runs out on ${dateLabel(low)}'
-                    : 'First below buffer on ${dateLabel(low)}',
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  noBuffer
+                      ? 'Cash first runs out on ${dateLabel(low)}'
+                      : 'First below buffer on ${dateLabel(low)}',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             if (check?.before!.dips.isNotEmpty ?? false)
               const Text(
@@ -615,7 +634,7 @@ class _EntryState extends State<EntryForm> {
                   : 'Lowest cash · ${dateLabel(all!.lowestDay)}',
               formatPesos(all!.lowest),
             ),
-            line('Buffer', formatPesos(plan.buffer!)),
+            line('Protected buffer', formatPesos(plan.buffer!)),
             line('Available before purchase', formatPesos(before.amount!)),
             if (check != null && dip != null) ...[
               for (final d
@@ -638,46 +657,48 @@ class _EntryState extends State<EntryForm> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         space,
-        FilledButton(
-          onPressed: busy
-              ? null
-              : () async {
-                  if (k == null) {
-                    Navigator.pop(context);
-                    return;
-                  }
-                  // Read the field now: the value from the last build can be out of date.
-                  final price = parseCentavos(amount.text);
-                  if (price == null ||
-                      price <= 0 ||
-                      title.text.trim().isEmpty ||
-                      (scheduled && date == null)) {
-                    setState(
-                      () => error = 'Enter a name, positive amount and any required date.',
+        if (k == null)
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close preview'),
+          )
+        else
+          FilledButton(
+            onPressed: busy
+                ? null
+                : () async {
+                    // Read the field now: the value from the last build can be out of date.
+                    final price = parseCentavos(amount.text);
+                    if (price == null ||
+                        price <= 0 ||
+                        title.text.trim().isEmpty ||
+                        (scheduled && date == null)) {
+                      setState(
+                        () => error = 'Enter a name, positive amount and any required date.',
+                      );
+                      return;
+                    }
+                    final wrong = repeats ? repeatError : null;
+                    if (wrong != null) {
+                      setState(() => error = wrong);
+                      return;
+                    }
+                    setState(() => busy = true);
+                    final ok = await widget.save(
+                      (now) => adding(now!, k, title.text.trim(), price),
                     );
-                    return;
-                  }
-                  final wrong = repeats ? repeatError : null;
-                  if (wrong != null) {
-                    setState(() => error = wrong);
-                    return;
-                  }
-                  setState(() => busy = true);
-                  final ok = await widget.save(
-                    (now) => adding(now!, k, title.text.trim(), price),
-                  );
-                  if (!context.mounted) return;
-                  if (ok) {
-                    closeSheet(context);
-                  } else {
-                    setState(() {
-                      busy = false;
-                      error = 'Could not save. Please retry.';
-                    });
-                  }
-                },
-          child: Text(k == null ? 'Close preview' : 'Save ${k.name}'),
-        ),
+                    if (!context.mounted) return;
+                    if (ok) {
+                      closeSheet(context);
+                    } else {
+                      setState(() {
+                        busy = false;
+                        error = 'Could not save. Please retry.';
+                      });
+                    }
+                  },
+            child: Text('Save ${k.name}'),
+          ),
       ],
     );
   }
@@ -745,7 +766,7 @@ class _AmountState extends State<AmountForm> {
       shrinkWrap: true,
       padding: const EdgeInsets.all(20),
       children: [
-        heading(widget.title),
+        sheetTitle(context, widget.title),
         space,
         ...widget.facts,
         space,

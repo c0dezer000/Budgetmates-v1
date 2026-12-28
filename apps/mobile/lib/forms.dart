@@ -2,6 +2,7 @@ import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
 import 'data/records.dart';
+import 'accounts.dart';
 import 'format.dart';
 import 'style.dart';
 
@@ -501,6 +502,12 @@ class _EntryState extends State<EntryForm> {
   bool more = false;
   Category? category;
   Day day = today();
+
+  /// Where the money comes from or goes to.
+  String account = Account.main;
+
+  /// The debt a new bill pays down.
+  String? pays;
   final id = newId();
   late Day? date =
       old?.day ??
@@ -658,6 +665,7 @@ class _EntryState extends State<EntryForm> {
           day,
           name,
           amount,
+          account: account,
           category: category,
           note: memo.text,
         ),
@@ -668,6 +676,7 @@ class _EntryState extends State<EntryForm> {
           day,
           name,
           amount,
+          account: account,
           category: category,
           note: memo.text,
         ),
@@ -682,6 +691,7 @@ class _EntryState extends State<EntryForm> {
             first: date!,
             repeat: repeat!,
             times: counted ? int.tryParse(times.text.trim()) : null,
+            pays: k == Adding.bill ? pays : null,
           ),
         ),
       ),
@@ -857,7 +867,20 @@ class _EntryState extends State<EntryForm> {
             ),
           ],
         ],
-        if (k == Adding.expense || k == Adding.income)
+        if (k == Adding.expense || k == Adding.income) ...[
+          ...accountChips(
+            k == Adding.expense ? 'Paid from' : 'Received in',
+            openAccounts(plan, debts: k == Adding.expense),
+            account,
+            (id) => setState(() => account = id),
+          ),
+          if (Account.isDebt(account)) ...[
+            note(
+              context,
+              'This adds to what you owe. Your limit changes when its bill is in Planner.',
+            ),
+            space,
+          ],
           if (!more)
             OutlinedButton.icon(
               onPressed: () => setState(() => more = true),
@@ -892,6 +915,31 @@ class _EntryState extends State<EntryForm> {
             ],
             ?widget.photos?.call(id),
           ],
+        ],
+        if (k == Adding.bill &&
+            old == null &&
+            plan.accounts.any((a) => a.owed && !a.archived)) ...[
+          space,
+          heading('Does it pay a card or loan?', size: 18),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('No'),
+                selected: pays == null,
+                onSelected: (_) => setState(() => pays = null),
+              ),
+              for (final a in openAccounts(plan))
+                if (a.owed)
+                  ChoiceChip(
+                    label: Text(accountName(a)),
+                    selected: pays == a.id,
+                    onSelected: (_) => setState(() => pays = a.id),
+                  ),
+            ],
+          ),
+        ],
         if (k == Adding.income && widget.records.plan.nextPayday == null)
           note(
             context,
@@ -1016,6 +1064,9 @@ class _EntryState extends State<EntryForm> {
   }
 }
 
+/// Where a payment came from, and when.
+typedef Paid = ({String account, Day day});
+
 /// Asks for one amount: a part payment, part of a pay, or the cash on hand.
 class AmountForm extends StatefulWidget {
   final String title, label, button;
@@ -1028,8 +1079,18 @@ class AmountForm extends StatefulWidget {
   final String? Function(int amount)? effect;
 
   /// The records to save. The ID is the same for every try.
-  final Records Function(Records now, String id, int amount) next;
+  final Records Function(Records now, String id, int amount, Paid paid) next;
   final SaveRecords save;
+
+  /// The accounts to choose from, when it is a payment.
+  final List<Account> accounts;
+  final String accountLabel;
+
+  /// Whether to ask when it happened.
+  final bool dated;
+
+  /// The amount to start with.
+  final int? start;
   const AmountForm({
     required this.title,
     required this.label,
@@ -1038,6 +1099,10 @@ class AmountForm extends StatefulWidget {
     required this.problem,
     required this.next,
     required this.save,
+    this.accounts = const [],
+    this.accountLabel = 'Paid from',
+    this.dated = false,
+    this.start,
     this.effect,
     super.key,
   });
@@ -1046,7 +1111,12 @@ class AmountForm extends StatefulWidget {
 }
 
 class _AmountState extends State<AmountForm> {
-  final amount = TextEditingController(), id = newId();
+  late final amount = TextEditingController(
+    text: widget.start == null ? '' : plainPesos(widget.start!),
+  );
+  final id = newId();
+  String account = Account.main;
+  Day day = today();
   bool busy = false;
   String? error;
   @override
@@ -1059,7 +1129,9 @@ class _AmountState extends State<AmountForm> {
     final value = parseCentavos(amount.text), wrong = widget.problem(value);
     if (wrong != null) return setState(() => error = wrong);
     setState(() => busy = true);
-    final ok = await widget.save((now) => widget.next(now!, id, value!));
+    final ok = await widget.save(
+      (now) => widget.next(now!, id, value!, (account: account, day: day)),
+    );
     if (!mounted) return;
     if (ok) return closeSheet(context);
     setState(() {
@@ -1088,6 +1160,23 @@ class _AmountState extends State<AmountForm> {
           changed: (_) => setState(() => error = null),
         ),
         space,
+        ...accountChips(
+          widget.accountLabel,
+          widget.accounts,
+          account,
+          (id) => setState(() => account = id),
+        ),
+        if (widget.dated) ...[
+          dateButton(
+            context,
+            day,
+            'Date',
+            false,
+            (d) => setState(() => day = d),
+            past: true,
+          ),
+          space,
+        ],
         if (effect != null) note(context, effect),
         if (error != null)
           Text(
@@ -1118,10 +1207,15 @@ class _AmendState extends State<AmendForm> {
   late final e = widget.entry;
   late final limit = widget.plan.amendLimit(e.id);
   late final title = TextEditingController(text: e.title);
-  late final amount = TextEditingController(text: plainPesos(e.cash.abs()));
+  late final amount = TextEditingController(text: plainPesos(e.amount));
   late final memo = TextEditingController(text: e.note);
   late Day day = e.day;
-  late bool income = e.cash > 0;
+  late bool income = e.arrives;
+  late String account = e.account;
+  late final accounts = [
+    for (final a in widget.plan.accounts)
+      if (a.id == e.account || !a.archived) a,
+  ];
   late Category? category = e.category;
   bool busy = false;
   String? error;
@@ -1142,7 +1236,9 @@ class _AmendState extends State<AmendForm> {
     if (limit != null && n > limit!) {
       return 'Enter an amount up to ${formatPesos(limit!)}.';
     }
-    if ((income ? n : -n) == e.cash &&
+    if (n == e.amount &&
+        income == e.arrives &&
+        account == e.account &&
         name == e.title &&
         day == e.day &&
         category == e.category &&
@@ -1155,7 +1251,8 @@ class _AmendState extends State<AmendForm> {
   /// What saving will do, while typing.
   String get effect {
     final n = parseCentavos(amount.text)!;
-    final change = (income ? n : -n) - e.cash;
+    final spendable = Account.isCash(account);
+    final change = (spendable ? (income ? n : -n) : 0) - e.cash;
     return [
       if (change == 0)
         'Your cash stays the same.'
@@ -1181,6 +1278,7 @@ class _AmendState extends State<AmendForm> {
           title: name,
           day: day,
           income: income,
+          account: account,
           details: (category: category, note: memo.text),
         ),
       ),
@@ -1224,6 +1322,9 @@ class _AmendState extends State<AmendForm> {
                   selected: income == value,
                   onSelected: (_) => setState(() {
                     if (income != value) category = null;
+                    if (value && Account.isDebt(account)) {
+                      account = Account.main;
+                    }
                     income = value;
                     error = null;
                   }),
@@ -1246,6 +1347,18 @@ class _AmendState extends State<AmendForm> {
           past: true,
         ),
         space,
+        ...accountChips(
+          income ? 'Received in' : 'Paid from',
+          [
+            for (final a in accounts)
+              if (a.id != e.lines.last.account && !(income && a.owed)) a,
+          ],
+          account,
+          (id) => setState(() {
+            account = id;
+            error = null;
+          }),
+        ),
         ...detailFields(
           context,
           income: income,

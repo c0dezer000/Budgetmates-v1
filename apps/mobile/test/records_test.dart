@@ -173,6 +173,8 @@ void main() {
       for (final c in ['remind', 'remind_at', 'app_lock']) {
         old.db.execute('ALTER TABLE settings DROP COLUMN $c');
       }
+      old.db.execute('DROP TABLE accounts');
+      old.db.execute('ALTER TABLE schedules DROP COLUMN pays');
       for (final c in ['category', 'note']) {
         old.db.execute('ALTER TABLE entries DROP COLUMN $c');
       }
@@ -185,6 +187,45 @@ void main() {
       expect(again.sameAs(sample()), isTrue);
       expect(again.prefs.remind, isEmpty);
       expect(again.prefs.lock, isFalse);
+    });
+    test('accounts come back the same and cannot be dropped', () {
+      const bank = Account(
+        'cash:b',
+        'BPI',
+        AccountKind.bank,
+        digits: '1234',
+        archived: true,
+      );
+      final base = sample();
+      final next = base.copy(
+        plan: base.plan
+            .addAccount(
+              const Account('debt:v', 'Visa', AccountKind.credit),
+              Day.parse('2027-01-03'),
+              balance: 5,
+            )
+            .rename('cash', 'Wallet')
+            .addAccount(bank.archive(false), Day.parse('2027-01-03'))
+            .archive('cash:b', true)
+            .addSchedule(
+              Schedule(
+                id: 'visa',
+                name: 'Visa',
+                flow: Flow.bill,
+                amount: 5,
+                first: Day.parse('2027-02-03'),
+                pays: 'debt:v',
+              ),
+            ),
+      );
+      final file = open()..save(next);
+      expect(() => file.save(base), problem);
+      file.close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.accounts.map((a) => a.name), ['Wallet', 'Visa', 'BPI']);
+      expect(again.plan.account('cash:b')!.archived, isTrue);
+      expect(again.plan.netWorth.owed, 5);
     });
     test('categories and notes come back the same and stay fixed', () {
       final next = sample().copy(

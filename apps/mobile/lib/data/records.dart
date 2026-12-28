@@ -99,7 +99,12 @@ final class Records {
           s.reliable ? 1 : 0,
           s.stop,
           _changes(s),
+          s.pays,
         ],
+    ],
+    'accounts': [
+      for (final a in plan.accounts)
+        [a.id, a.name, a.kind.name, a.digits, a.archived ? 1 : 0],
     ],
     'entries': [
       for (final (i, e) in plan.journal.entries.indexed)
@@ -286,6 +291,16 @@ const _versions = [
   ALTER TABLE entries ADD COLUMN category TEXT;
   ALTER TABLE entries ADD COLUMN note TEXT;
   ''',
+  '''
+  CREATE TABLE accounts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    digits TEXT,
+    archived INTEGER NOT NULL CHECK (archived IN (0, 1))
+  ) STRICT;
+  ALTER TABLE schedules ADD COLUMN pays TEXT;
+  ''',
 ];
 
 /// The encrypted file. Every save happens completely or not at all.
@@ -405,6 +420,17 @@ final class RecordFile {
                 reliable: r[10] == 1,
                 stop: r[11] as String?,
                 changes: _readChanges(r[12]! as String),
+                pays: r[13] as String?,
+              ),
+          ],
+          accounts: [
+            for (final r in _all('accounts', 'rowid'))
+              Account(
+                r[0]! as String,
+                r[1]! as String,
+                AccountKind.values.byName(r[2]! as String),
+                digits: r[3] as String?,
+                archived: r[4] == 1,
               ),
           ],
           journal: Journal([
@@ -465,7 +491,7 @@ final class RecordFile {
         '$saved' != '${entries.sublist(0, saved.length)}') {
       throw const RecordsProblem('This would change saved history');
     }
-    for (final table in ['schedules', 'goals']) {
+    for (final table in ['schedules', 'goals', 'accounts']) {
       final ids = {for (final r in rows[table]!) r.first};
       if (_all(table, 'rowid').any((r) => !ids.contains(r.first))) {
         throw RecordsProblem('This would drop saved $table');
@@ -474,6 +500,7 @@ final class RecordFile {
     _put('settings', rows['settings']!, 'id');
     _put('schedules', rows['schedules']!, 'id');
     _put('goals', rows['goals']!, 'id');
+    _put('accounts', rows['accounts']!, 'id');
     final added = {for (final e in entries.skip(saved.length)) e[1]};
     _put('entries', entries.skip(saved.length));
     _put('lines', rows['lines']!.where((l) => added.contains(l.first)));

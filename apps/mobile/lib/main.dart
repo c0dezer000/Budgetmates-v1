@@ -5,6 +5,7 @@ import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
+import 'accounts.dart';
 import 'activity.dart';
 import 'backup.dart';
 import 'calendar.dart';
@@ -49,7 +50,10 @@ class Payday extends StatefulWidget {
 }
 
 class _PaydayState extends State<Payday> with WidgetsBindingObserver {
-  Records? records;
+  /// What is saved now. Open sheets follow it.
+  final live = ValueNotifier<Records?>(null);
+  Records? get records => live.value;
+  set records(Records? next) => live.value = next;
   Records get r => records!;
   Plan get plan => r.plan;
   Available get now => availableUntilPayday(plan, clock);
@@ -244,6 +248,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     timer.cancel();
     WidgetsBinding.instance.removeObserver(this);
     lockProblem.dispose();
+    live.dispose();
     super.dispose();
   }
 
@@ -391,34 +396,76 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     }
   }
 
-  void correctCash() {
+  void correctCash() =>
+      plan.accounts.length > 1 ? accounts() : correctBalance(Account.main);
+
+  void correctBalance(String id) {
     if (!shown('correct your cash')) return;
-    final cash = plan.cash!;
+    final a = plan.account(id)!, alone = plan.accounts.length == 1;
+    final cash = plan.balanceOf(id)! * (a.owed ? -1 : 1);
     sheet(
       AmountForm(
-        title: 'Correct cash',
-        label: 'Cash you have now',
+        title: alone ? 'Correct cash' : 'Correct ${a.name}',
+        label: alone
+            ? 'Cash you have now'
+            : a.owed
+            ? 'You owe now'
+            : 'Balance now',
         button: 'Save correction',
         facts: [
-          line('Cash in this plan', money(cash)),
+          line(alone ? 'Cash in this plan' : 'In this plan', money(cash)),
           note(
             context,
-            'Use this when your real cash is different and you cannot name the entry.',
+            'Use this when the real amount is different and you cannot name the entry.',
           ),
         ],
         problem: (n) => n == null
-            ? 'Enter the cash you have now. Use 0 for none.'
+            ? 'Enter the amount you have now. Use 0 for none.'
             : n == cash
             ? 'That already matches your plan.'
             : null,
         effect: (n) =>
             'Adds a correction of ${formatPesos(n - cash)}. Your history stays.',
-        next: (now, id, n) =>
-            now.copy(plan: now.plan.correctCash(id, today(), n)),
+        next: (now, entry, n, _) =>
+            now.copy(plan: now.plan.correctBalance(entry, today(), id, n)),
         save: save,
       ),
     );
   }
+
+  void accounts() => sheet(
+    AccountsSheet(
+      live: live,
+      money: money,
+      tile: tile,
+      open: openAccount,
+      add: () {
+        if (shown('add an account')) sheet(AccountForm(plan, save));
+      },
+      move: moveMoney,
+    ),
+  );
+
+  void moveMoney([String? from]) {
+    if (shown('move money')) sheet(TransferForm(plan, save, from: from));
+  }
+
+  void openAccount(String id) => sheet(
+    AccountSheet(
+      live: live,
+      id: id,
+      money: money,
+      entry: entryTile,
+      move: () => moveMoney(id),
+      correct: () => correctBalance(id),
+      edit: () => sheet(AccountForm(plan, save, old: plan.account(id))),
+      archive: () => save(
+        (now) => now!.copy(
+          plan: now.plan.archive(id, !now.plan.account(id)!.archived),
+        ),
+      ),
+    ),
+  );
 
   void explain([Span span = Span.payday]) {
     if (now.window == null) return settings();
@@ -602,20 +649,36 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         : undone
         ? 'Reversed'
         : e.isCorrection
-        ? 'Corrected'
-        : e.cash > 0
+        ? e.isOpening
+              ? 'Account added'
+              : 'Corrected'
+        : e.moves
+        ? 'Moved'
+        : e.arrives
         ? 'Received'
         : 'Spent';
     return tile(
       undo
           ? Icons.undo
-          : e.cash > 0
+          : e.moves
+          ? Icons.swap_horiz
+          : e.arrives
           ? Icons.south_west
           : Icons.north_east,
-      e.cash > 0 ? 0 : 1,
+      e.moves
+          ? 2
+          : e.arrives
+          ? 0
+          : 1,
       e.title,
-      [state, dateLabel(e.day), ?e.category?.label].join(' · '),
-      e.cash.abs(),
+      [
+        state,
+        dateLabel(e.day),
+        if (e.account != Account.main && !e.moves && !e.isOpening)
+          ?plan.account(e.account)?.name,
+        ?e.category?.label,
+      ].join(' · '),
+      e.amount,
       crossed: undone,
       onTap: () => entryDetails(e),
     );
@@ -629,19 +692,25 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final counts = e.reverses == null && !j.isReversed(e.id);
     details(
       e.title,
-      e.cash.abs(),
+      e.amount,
       e.day,
       about: [
+        if (plan.accounts.length > 1 && !e.moves)
+          '${e.isCorrection
+              ? 'Account'
+              : e.arrives
+              ? 'Received in'
+              : 'Paid from'}: ${accountName(plan.account(e.account)!)}',
         ?e.category?.label,
         ?e.note,
         if (due != null)
           'For the ${due.schedule.flow == Flow.income ? 'pay expected' : 'bill due'} on ${dateLabel(due.day)}.',
         if (old != null)
-          'Corrects ${old.title}, ${money(old.cash.abs())} from ${dateLabel(old.day)}.',
+          'Corrects ${old.title}, ${money(old.amount)} from ${dateLabel(old.day)}.',
         if (e.reverses != null)
           'Undoes the entry from ${dateLabel(j[e.reverses!]!.day)}.'
         else if (fixed != null)
-          'Replaced by ${fixed.title}, ${money(fixed.cash.abs())} on ${dateLabel(fixed.day)}. This one no longer counts.'
+          'Replaced by ${fixed.title}, ${money(fixed.amount)} on ${dateLabel(fixed.day)}. This one no longer counts.'
         else if (!counts)
           'Reversed on ${dateLabel(j['reverse:${e.id}']!.day)}. It no longer counts.',
       ].join('\n'),
@@ -662,7 +731,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                 },
                 confirm: confirm,
               ),
-          if (counts && !e.isCorrection) ...[
+          if (counts && !e.isCorrection && !e.moves) ...[
             space,
             FilledButton(
               onPressed: () {
@@ -678,7 +747,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       question: 'Reverse this entry?',
       warning: due == null
           ? 'Your totals will update. No funds will move.'
-          : e.cash > 0
+          : e.arrives
           ? 'Cash will go back, and this pay will be expected again.'
           : 'Cash and the original unpaid bill will be restored.',
       next: (now) => now.copy(plan: now.plan.reverse(e.id, today())),
@@ -710,6 +779,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           space,
           FilledButton(
             onPressed: () async {
+              // With more accounts, ask which one was used.
+              if (plan.accounts.length > 1) {
+                closeSheet(sheet);
+                return recordPart(item, full: true);
+              }
               final ok = await save(
                 (now) => now!.copy(
                   plan: now.plan.settle(id, item.id, today(), left),
@@ -789,8 +863,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     ),
   );
 
-  void recordPart(CashEvent item) {
+  void recordPart(CashEvent item, {bool full = false}) {
     final pay = item.amount > 0, left = item.amount.abs();
+    final pays = plan.occurrence(item.id)!.schedule.pays;
     if (!shown(pay ? 'record part of this pay' : 'record a part payment')) {
       return;
     }
@@ -812,8 +887,22 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             : pay
             ? '${formatPesos(left - n)} will still be missing. It is not counted until you record it.'
             : '${formatPesos(left - n)} will still be due on ${dateLabel(item.due)}.',
-        next: (now, id, n) =>
-            now.copy(plan: now.plan.settle(id, item.id, today(), n)),
+        accounts: [
+          for (final a in openAccounts(plan, debts: !pay))
+            if (a.id != pays) a,
+        ],
+        accountLabel: pay ? 'Received in' : 'Paid from',
+        dated: true,
+        start: full ? left : null,
+        next: (now, id, n, paid) => now.copy(
+          plan: now.plan.settle(
+            id,
+            item.id,
+            paid.day,
+            n,
+            account: paid.account,
+          ),
+        ),
         save: save,
       ),
     );
@@ -1227,6 +1316,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                     due == null ? 'Set your payday' : money(due),
                   ),
                   line('Buffer', money(plan.buffer!)),
+                  if (plan.accounts.length > 1)
+                    line('Net worth', money(plan.netWorth.total!)),
                   if (curve != null) ...[
                     line(
                       'Lowest cash · ${dateLabel(curve.lowestDay)}',
@@ -1238,6 +1329,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                       child: const Text('See every date'),
                     ),
                   ],
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    onPressed: accounts,
+                    child: const Text('Accounts and net worth'),
+                  ),
                 ],
               ),
             ),

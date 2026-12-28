@@ -10,6 +10,7 @@ enum Kind {
   spent('Spent'),
   received('Received'),
   planned('Bills and pay'),
+  moved('Moved'),
   corrections('Corrections'),
   undone('Undone');
 
@@ -20,8 +21,9 @@ enum Kind {
     final counts = e.reverses == null && !j.isReversed(e.id);
     return switch (this) {
       all => true,
-      spent => counts && !e.isCorrection && e.cash < 0,
-      received => counts && !e.isCorrection && e.cash > 0,
+      spent => counts && !e.isCorrection && !e.moves && !e.arrives,
+      received => counts && !e.isCorrection && !e.moves && e.arrives,
+      moved => counts && e.moves,
       planned => counts && e.settles != null,
       corrections =>
         e.isCorrection ||
@@ -53,7 +55,7 @@ bool matches(Entry e, String typed, {required bool amounts}) {
   final number = plain(q);
   return amounts &&
       number.isNotEmpty &&
-      plain(formatPesos(e.cash.abs())).startsWith(number);
+      plain(formatPesos(e.amount)).startsWith(number);
 }
 
 /// The searchable history, newest first and grouped by day.

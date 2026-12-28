@@ -1,6 +1,7 @@
 /// Every Budgetmates money rule. No Flutter imports, no storage, no clock.
 library;
 
+export 'src/account.dart';
 export 'src/calendar.dart';
 export 'src/day.dart';
 export 'src/forecast.dart';

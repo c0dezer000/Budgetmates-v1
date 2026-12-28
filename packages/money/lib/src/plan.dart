@@ -1,3 +1,4 @@
+import 'account.dart';
 import 'day.dart';
 import 'journal.dart';
 import 'schedule.dart';
@@ -14,6 +15,9 @@ final class Plan {
   final Day? nextPayday;
   final List<Schedule> schedules;
   final Journal journal;
+
+  /// Every account, with the main cash account first.
+  final List<Account> accounts;
   final Map<String, Schedule> _byId;
   final Map<String, int> _settled;
 
@@ -23,12 +27,17 @@ final class Plan {
     Day? nextPayday,
     Iterable<Schedule> schedules = const [],
     Journal? journal,
+    Iterable<Account> accounts = const [],
   }) : this._(
          opening,
          buffer,
          nextPayday,
          List.unmodifiable(schedules),
          journal ?? Journal(),
+         List.unmodifiable([
+           if (!accounts.any((a) => a.id == Account.main)) Account.first,
+           ...accounts,
+         ]),
        );
 
   Plan._(
@@ -37,6 +46,7 @@ final class Plan {
     this.nextPayday,
     this.schedules,
     this.journal,
+    this.accounts,
   ) : _byId = {for (final s in schedules) s.id: s},
       _settled = _settledIn(journal) {
     if ((opening ?? 0) < 0 || (buffer ?? 0) < 0) {
@@ -45,24 +55,28 @@ final class Plan {
     if (_byId.length != schedules.length) {
       throw ArgumentError('Two schedules use the same ID');
     }
+    if (accounts.any((a) => !a.valid) ||
+        {for (final a in accounts) a.id}.length != accounts.length) {
+      throw ArgumentError('An account is not valid');
+    }
   }
 
   static Map<String, int> _settledIn(Journal journal) {
     final paid = <String, int>{};
     for (final e in journal.active) {
       final id = e.settles;
-      if (id != null) paid[id] = (paid[id] ?? 0) + e.cash.abs();
+      if (id != null) paid[id] = (paid[id] ?? 0) + e.amount;
     }
     return paid;
   }
 
   Plan _with(Journal j) => identical(j, journal)
       ? this
-      : Plan._(opening, buffer, nextPayday, schedules, j);
+      : Plan._(opening, buffer, nextPayday, schedules, j, accounts);
 
   /// Changes the buffer and the payday entered without an amount.
   Plan withSettings({required int buffer, required Day? nextPayday}) =>
-      Plan._(opening, buffer, nextPayday, schedules, journal);
+      Plan._(opening, buffer, nextPayday, schedules, journal, accounts);
 
   /// Regular pay has its own dates, so it replaces [nextPayday].
   Plan addSchedule(Schedule s) => Plan._(
@@ -71,6 +85,7 @@ final class Plan {
     s.flow == Flow.income && s.reliable && !s.repeat.isOnce ? null : nextPayday,
     List.unmodifiable([...schedules, s]),
     journal,
+    accounts,
   );
 
   /// Stops a schedule after [last]. Its record and payments stay.
@@ -89,6 +104,7 @@ final class Plan {
       ?added,
     ]),
     journal,
+    accounts,
   );
 
   (Schedule, String)? _locate(String id) {
@@ -228,6 +244,7 @@ final class Plan {
           ? old.finalAmount
           : null,
       reliable: old.reliable,
+      pays: old.pays,
       changes: {
         if (sameDates)
           for (final c in old.changes.entries)
@@ -243,37 +260,167 @@ final class Plan {
     return _replace(old.stoppingAt(slot.key), next);
   }
 
-  /// Null when opening cash was never entered.
-  int? get cash => opening == null ? null : opening! + journal.balance('cash');
+  /// Everything that is free to spend. Null when opening cash was never entered.
+  int? get cash => opening == null
+      ? null
+      : journal.entries.fold<int>(opening!, (n, e) => n + e.cash);
+
+  Account? account(String id) => accounts.where((a) => a.id == id).firstOrNull;
+
+  /// What is in an account. Below 0 when it is owed.
+  int? balanceOf(String id) {
+    final start = id == Account.main ? opening : 0;
+    return start == null ? null : start + journal.balance(id);
+  }
+
+  /// What is free to spend, set aside and owed, and what is left after debt.
+  ({int? liquid, int saved, int owed, int? total}) get netWorth {
+    var saved = 0, debt = 0;
+    for (final a in accounts) {
+      if (a.owed) debt += journal.balance(a.id);
+      if (!a.owed && !a.spendable) saved += journal.balance(a.id);
+    }
+    final free = cash;
+    return (
+      liquid: free,
+      saved: saved,
+      owed: -debt,
+      total: free == null ? null : free + saved + debt,
+    );
+  }
+
+  Account _usable(String id) {
+    final a = account(id);
+    if (a == null || a.archived) throw ArgumentError('No open account $id');
+    return a;
+  }
+
+  Plan _accounts(Iterable<Account> all) => Plan._(
+    opening,
+    buffer,
+    nextPayday,
+    schedules,
+    journal,
+    List.unmodifiable(all),
+  );
+
+  /// Adds an account with what is in it, or with what is owed on it.
+  ///
+  /// [counted] money is already part of the main cash, so it moves out of
+  /// there and the total stays the same.
+  Plan addAccount(Account a, Day day, {int balance = 0, bool counted = false}) {
+    if (account(a.id) != null) return this;
+    if (balance < 0 || a.archived) throw ArgumentError('Check the balance');
+    if (counted && (a.owed || balance > (balanceOf(Account.main) ?? 0))) {
+      throw ArgumentError('This is more than the cash it is part of');
+    }
+    final next = _accounts([...accounts, a]);
+    if (balance == 0) return next;
+    final own = a.owed ? -balance : balance;
+    return next._with(
+      journal.post(
+        Entry(
+          id: Entry.opening(a.id),
+          day: day,
+          title: a.name,
+          lines: [
+            (account: a.id, amount: own),
+            (account: counted ? Account.main : 'equity', amount: -own),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Plan _swap(Account next) {
+    if (!next.valid) throw ArgumentError('Check the account details');
+    return _accounts([for (final a in accounts) a.id == next.id ? next : a]);
+  }
+
+  /// The history keeps the names it was saved with.
+  Plan rename(String id, String name, {String? digits}) =>
+      _swap(Account(id, name.trim(), _usable(id).kind, digits: digits));
+
+  /// Why an account cannot be archived. Null when it can.
+  String? archiveProblem(String id) => id == Account.main
+      ? 'Your main cash account always stays.'
+      : balanceOf(id) != 0
+      ? 'Its balance must be 0 first.'
+      : schedules.any(
+          (s) =>
+              s.pays == id && s.slots.any((x) => left(s.occurrenceOf(x)) > 0),
+        )
+      ? 'A bill in Planner still pays it.'
+      : null;
+
+  /// Hides an empty account, or brings it back. Its history stays.
+  Plan archive(String id, bool archived) {
+    final a = account(id);
+    if (a == null || (archived && archiveProblem(id) != null)) {
+      throw ArgumentError('This account cannot be archived');
+    }
+    return _swap(a.archive(archived));
+  }
+
+  /// Moves money between two accounts. It is not income or spending.
+  Plan transfer(String id, Day day, String from, String to, int amount) {
+    final a = _usable(from), b = _usable(to);
+    if (amount <= 0 || from == to) {
+      throw ArgumentError('Choose two accounts and a positive amount');
+    }
+    final old = journal[id];
+    return _with(
+      journal.post(
+        Entry(
+          id: id,
+          day: day,
+          title: old?.title ?? '${a.name} to ${b.name}',
+          lines: [
+            (account: from, amount: -amount),
+            (account: to, amount: amount),
+          ],
+        ),
+      ),
+    );
+  }
 
   Plan spend(
     String id,
     Day day,
     String title,
     int amount, {
+    String account = Account.main,
     Category? category,
     String? note,
-  }) => _move(id, day, title, amount, 'expense', -1, category, note);
+  }) => _move(id, day, title, amount, account, 'expense', -1, category, note);
   Plan receive(
     String id,
     Day day,
     String title,
     int amount, {
+    String account = Account.main,
     Category? category,
     String? note,
-  }) => _move(id, day, title, amount, 'income', 1, category, note);
+  }) {
+    if (Account.isDebt(account)) {
+      throw ArgumentError('Income cannot go into a debt');
+    }
+    return _move(id, day, title, amount, account, 'income', 1, category, note);
+  }
 
   Plan _move(
     String id,
     Day day,
     String title,
     int amount,
+    String account,
     String to,
     int s,
     Category? category,
     String? note,
   ) {
     if (amount <= 0) throw ArgumentError('The amount must be more than 0');
+    if (journal[id] == null) _usable(account);
     return _with(
       journal.post(
         Entry(
@@ -281,7 +428,7 @@ final class Plan {
           day: day,
           title: title,
           lines: [
-            (account: 'cash', amount: s * amount),
+            (account: account, amount: s * amount),
             (account: to, amount: -s * amount),
           ],
           category: category,
@@ -300,7 +447,7 @@ final class Plan {
     final e = journal[id], due = e?.settles;
     if (e == null || due == null) return null;
     final o = occurrence(due);
-    return e.cash.abs() + (o == null ? 0 : left(o));
+    return e.amount + (o == null ? 0 : left(o));
   }
 
   /// Corrects an entry: undoes it on [today] and adds the right one, linked to
@@ -313,26 +460,27 @@ final class Plan {
     String? title,
     Day? day,
     bool? income,
+    String? account,
     ({Category? category, String? note})? details,
   }) {
     final e = journal[id];
-    if (e == null || e.reverses != null || e.isCorrection) {
+    if (e == null || e.reverses != null || e.isCorrection || e.moves) {
       throw ArgumentError('This entry cannot be corrected: $id');
     }
     final name = (title ?? e.title).trim(), on = day ?? e.day;
-    final arrives = income ?? e.cash > 0;
+    final arrives = income ?? e.arrives, own = account ?? e.account;
     final paysFor = e.settles;
     var (:category, :note) = details ?? (category: e.category, note: e.note);
     if (!Category.of(income: arrives).contains(category)) category = null;
     if (amount <= 0 || name.isEmpty || on > today) {
       throw ArgumentError('Enter a name, a positive amount and a past date');
     }
-    if (paysFor != null && (name != e.title || arrives != e.cash > 0)) {
+    if (paysFor != null && (name != e.title || arrives != e.arrives)) {
       throw ArgumentError('A payment keeps its name and direction');
     }
     final cash = arrives ? amount : -amount;
     final other = paysFor != null
-        ? e.lines.firstWhere((l) => l.account != 'cash').account
+        ? e.lines.last.account
         : arrives
         ? 'income'
         : 'expense';
@@ -343,14 +491,19 @@ final class Plan {
       settles: paysFor,
       category: category,
       note: note,
-      lines: [(account: 'cash', amount: cash), (account: other, amount: -cash)],
+      lines: [(account: own, amount: cash), (account: other, amount: -cash)],
     );
     // A repeated save is recognised, and a different one is refused.
     if (journal.correctionOf(id) != null) return _with(journal.post(fixed));
     if (journal.isReversed(id)) {
       throw ArgumentError('This entry was already undone: $id');
     }
-    if (cash == e.cash &&
+    if (own != e.account) _usable(own);
+    if (own == other || (arrives && Account.isDebt(own))) {
+      throw ArgumentError('Choose another account');
+    }
+    if (cash == e.lines.first.amount &&
+        own == e.account &&
         name == e.title &&
         on == e.day &&
         fixed.category == e.category &&
@@ -363,10 +516,17 @@ final class Plan {
     return _with(journal.reverse(id, today).post(fixed));
   }
 
-  /// Sets cash to what the person really has, and records the difference.
-  Plan correctCash(String id, Day day, int actual) {
-    final now = cash;
+  /// Sets the main cash to what the person really has.
+  Plan correctCash(String id, Day day, int actual) =>
+      correctBalance(id, day, Account.main, actual);
+
+  /// Sets an account to what is really in it, or really owed on it, and
+  /// records the difference.
+  Plan correctBalance(String id, Day day, String account, int real) {
+    final now = balanceOf(account), a = _usable(account);
+    final actual = a.owed ? -real : real;
     if (now == null) throw StateError('Opening cash was never entered');
+    if (a.owed && real < 0) throw ArgumentError('Enter what is owed');
     final old = journal[id];
     if (old != null) {
       if (old.on('equity') != 0) return this;
@@ -378,9 +538,9 @@ final class Plan {
         Entry(
           id: id,
           day: day,
-          title: 'Cash correction',
+          title: '${a.name} correction',
           lines: [
-            (account: 'cash', amount: actual - now),
+            (account: account, amount: actual - now),
             (account: 'equity', amount: now - actual),
           ],
         ),
@@ -404,7 +564,13 @@ final class Plan {
   }
 
   /// Records a full or partial payment of a bill, or receipt of pay.
-  Plan settle(String entryId, String occurrenceId, Day day, int amount) {
+  Plan settle(
+    String entryId,
+    String occurrenceId,
+    Day day,
+    int amount, {
+    String account = Account.main,
+  }) {
     final o = occurrence(occurrenceId);
     if (o == null) throw ArgumentError('Nothing is due as $occurrenceId');
     final entry = Entry(
@@ -413,15 +579,24 @@ final class Plan {
       title: o.schedule.name,
       settles: occurrenceId,
       lines: [
-        (account: 'cash', amount: o.schedule.flow.signed(amount)),
+        (account: account, amount: o.schedule.flow.signed(amount)),
         (
-          account: o.schedule.flow.account,
+          account: o.schedule.pays ?? o.schedule.flow.account,
           amount: -o.schedule.flow.signed(amount),
         ),
       ],
     );
-    if (journal[entryId] == null && (amount <= 0 || amount > left(o))) {
-      throw ArgumentError('Enter an amount from 1 centavo up to what is left');
+    if (journal[entryId] == null) {
+      if (amount <= 0 || amount > left(o)) {
+        throw ArgumentError(
+          'Enter an amount from 1 centavo up to what is left',
+        );
+      }
+      _usable(account);
+      final arrives = o.schedule.flow == Flow.income;
+      if (account == o.schedule.pays || (arrives && Account.isDebt(account))) {
+        throw ArgumentError('Choose another account');
+      }
     }
     return _with(journal.post(entry));
   }

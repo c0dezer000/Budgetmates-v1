@@ -1,3 +1,4 @@
+import 'account.dart';
 import 'day.dart';
 
 /// One side of an entry. The lines of an entry always add up to zero.
@@ -77,6 +78,12 @@ final class Entry {
     }
   }
 
+  static const _open = 'open:';
+
+  /// The ID of the entry that opens an account.
+  static String opening(String account) => '$_open$account';
+  bool get isOpening => id.startsWith(_open);
+
   static const longestNote = 200;
   static String? _clean(String? s) =>
       s == null || s.trim().isEmpty ? null : s.trim();
@@ -93,10 +100,29 @@ final class Entry {
 
   int on(String account) =>
       lines.where((l) => l.account == account).fold(0, (n, l) => n + l.amount);
-  int get cash => on('cash');
+
+  /// The change in money that is free to spend.
+  int get cash => lines
+      .where((l) => Account.isCash(l.account))
+      .fold(0, (n, l) => n + l.amount);
+
+  /// The account of the person that this entry is about. It always comes first.
+  String get account => lines.first.account;
+
+  /// How much it was about, without a direction.
+  int get amount => lines.first.amount.abs();
+
+  /// Whether money came in to [account].
+  bool get arrives => lines.first.amount > 0;
+
+  /// Only moves money between accounts of the person.
+  bool get moves =>
+      settles == null &&
+      !isOpening &&
+      lines.every((l) => Account.isOwn(l.account));
 
   /// Sets cash right without being income or spending.
-  bool get isCorrection => on('equity') != 0 && reverses == null;
+  bool get isCorrection => (isOpening || on('equity') != 0) && reverses == null;
 
   bool sameAs(Entry o) =>
       o.id == id &&

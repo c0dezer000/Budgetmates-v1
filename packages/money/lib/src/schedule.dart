@@ -1,3 +1,4 @@
+import 'account.dart';
 import 'day.dart';
 
 /// What a scheduled amount does. Only income adds cash.
@@ -120,6 +121,9 @@ final class Schedule {
   /// Uncertain income is never counted as cash to come.
   final bool reliable;
 
+  /// The debt account a bill pays down. Null when it is spending.
+  final String? pays;
+
   Schedule({
     required this.id,
     required this.name,
@@ -133,6 +137,7 @@ final class Schedule {
     Map<String, Change> changes = const {},
     this.finalAmount,
     this.reliable = true,
+    this.pays,
   }) : changes = Map.unmodifiable(changes) {
     if (id.isEmpty || id.contains('@')) {
       throw ArgumentError('A schedule needs an ID without @');
@@ -142,6 +147,9 @@ final class Schedule {
     }
     if (changes.values.any((c) => (c.amount ?? 1) <= 0)) {
       throw ArgumentError('A changed amount must be more than 0');
+    }
+    if (pays != null && (flow == Flow.income || !Account.isDebt(pays!))) {
+      throw ArgumentError('Only a bill can pay down a debt');
     }
     if ((times ?? 1) < 1) throw ArgumentError('It must occur at least once');
     if (finalAmount != null && times == null) {
@@ -178,6 +186,7 @@ final class Schedule {
         changes: changes ?? this.changes,
         finalAmount: finalAmount,
         reliable: reliable,
+        pays: pays,
       );
 
   /// Every occurrence from the first one through [end], in date order.

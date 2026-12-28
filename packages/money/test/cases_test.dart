@@ -31,6 +31,7 @@ Plan plan(Json m) => Plan(
         repeat: repeat(s['repeat']),
         times: s['times'] as int?,
         reliable: s['reliable'] as bool? ?? true,
+        pays: s['pays'] as String?,
       ),
   ],
 );
@@ -41,7 +42,31 @@ Plan apply(Plan p, Json step, Day today) => switch (step) {
     today,
     id,
     n,
+    account: step['from'] as String? ?? 'cash',
   ),
+  {'account': final String id, 'balance': final int n} => p.addAccount(
+    Account(
+      id,
+      id,
+      id.startsWith('debt:') ? AccountKind.credit : AccountKind.bank,
+    ),
+    today,
+    balance: n,
+    counted: step['counted'] as bool,
+  ),
+  {
+    'transfer': final String from,
+    'to': final String to,
+    'id': final String id,
+    'amount': final int n,
+  } =>
+    p.transfer(id, today, from, to, n),
+  {
+    'balance': final String account,
+    'id': final String id,
+    'actual': final int n,
+  } =>
+    p.correctBalance(id, today, account, n),
   {'amend': final String id, 'amount': final int n} => p.amend(
     id,
     today,
@@ -67,7 +92,7 @@ Plan apply(Plan p, Json step, Day today) => switch (step) {
   ),
   {'reverse': final String id} => p.reverse(id, today),
   {'settle': final String due, 'id': final String id, 'amount': final int n} =>
-    p.settle(id, due, today, n),
+    p.settle(id, due, today, n, account: step['from'] as String? ?? 'cash'),
   {'correct': final String id, 'cash': final int n} => p.correctCash(
     id,
     today,
@@ -119,6 +144,16 @@ Json answer(Json c, Plan p, Day today) {
   final facts = <String, dynamic>{
     'cash': p.cash,
     'entries': p.journal.entries.length,
+    'balances': {
+      for (final id in (want['balances'] as Json? ?? {}).keys)
+        id: p.balanceOf(id),
+    },
+    'worth': [
+      p.netWorth.liquid,
+      p.netWorth.saved,
+      p.netWorth.owed,
+      p.netWorth.total,
+    ],
     'left': {
       for (final id in (want['left'] as Json? ?? {}).keys)
         id: p.left(p.occurrence(id)!),
@@ -230,7 +265,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 8));
+  test('case files are found', () => expect(files.length, 9));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

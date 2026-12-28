@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
 import 'activity.dart';
+import 'backup.dart';
 import 'calendar.dart';
 import 'cash.dart';
 import 'data/record_book.dart';
@@ -65,6 +66,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
+    // Left behind only if the app stopped during a backup or restore.
+    widget.store.clearTemp().ignore();
     load();
   }
 
@@ -119,6 +122,59 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       locked = null;
     });
     Navigator.of(context).removeRoute(cover);
+    if (homeAfter) home();
+  }
+
+  /// Closes every sheet, because they show an older plan. The lock stays.
+  bool homeAfter = false;
+  void home() {
+    homeAfter = locked != null;
+    if (!homeAfter) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  void backups() => sheet(BackupForm(widget.store, widget.phone, restore));
+
+  void restore() => sheet(
+    RestoreForm(
+      store: widget.store,
+      phone: widget.phone,
+      keep: records?.prefs ?? const Preferences(),
+      confirm: () async =>
+          (records == null && !failed) ||
+          await confirm(
+            'Replace this plan?',
+            'Everything in Budgetmates on this phone is replaced by the backup. This cannot be undone.',
+            'Replace',
+          ),
+      use: useBackup,
+    ),
+  );
+
+  Future<bool> useBackup() async {
+    if (saving) return false;
+    saving = true;
+    try {
+      await widget.store.useStaged();
+      final next = await widget.store.load();
+      widget.store.clearTemp().ignore();
+      if (!mounted) return true;
+      setState(() {
+        records = next;
+        failed = false;
+        problem = null;
+        opened = true;
+        hidden = false;
+        tab = 0;
+      });
+      applyChoices();
+      home();
+      return true;
+    } catch (_) {
+      await load();
+      return false;
+    } finally {
+      saving = false;
+    }
   }
 
   /// Asks the phone, and locks if the person left without confirming.
@@ -303,7 +359,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
 
   void settings() {
     if (shown('change your plan')) {
-      sheet(Setup(save, current: r, more: phoneOptions));
+      sheet(Setup(save, current: r, more: phoneOptions, backup: backups));
     }
   }
 
@@ -373,7 +429,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   Future<void> erase() async {
     if (await confirm(
       'Delete personal plan?',
-      'This erases the local plan, activity, bills and goals. There is no cloud copy.',
+      'This erases your plan, history, bills, goals and photos on this phone. Backups you saved stay where you put them. Without a backup, this cannot be undone.',
       'Delete plan',
     )) {
       await change(null);
@@ -1126,12 +1182,17 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                             onPressed: load,
                             child: const Text('Could not open plan · Retry'),
                           ),
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: restore,
+                            child: const Text('Restore a backup'),
+                          ),
                         ],
                       ),
                     ),
                   )
                 : !active
-                ? Setup(save)
+                ? Setup(save, backup: restore)
                 : Column(
                     children: [
                       Padding(

@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 /// A notification the phone shows later.
@@ -24,6 +27,14 @@ abstract interface class Phone {
 
   /// Keeps the screen out of the recent apps view.
   Future<void> hidePreview(bool hide);
+
+  /// Lets the person choose where to keep a copy. False when they do not.
+  Future<bool> saveFile(File from, String name);
+
+  /// Copies the file the person chooses, or null.
+  Future<File?> openFile();
+
+  Future<List<Uint8List>> pickPhotos({required bool camera});
 }
 
 /// Used when no phone is given. It never unlocks anything.
@@ -39,10 +50,17 @@ final class NoPhone implements Phone {
   Future<Unlock> unlock(String why) async => Unlock.failed;
   @override
   Future<void> hidePreview(bool hide) async {}
+  @override
+  Future<bool> saveFile(File from, String name) async => false;
+  @override
+  Future<File?> openFile() async => null;
+  @override
+  Future<List<Uint8List>> pickPhotos({required bool camera}) async => [];
 }
 
 final class DevicePhone implements Phone {
   static const _privacy = MethodChannel('ph.budgetmates.app/privacy');
+  static const _files = MethodChannel('ph.budgetmates.app/files');
   final _alerts = FlutterLocalNotificationsPlugin();
   final _auth = LocalAuthentication();
   Future<void>? _started;
@@ -115,4 +133,26 @@ final class DevicePhone implements Phone {
   @override
   Future<void> hidePreview(bool hide) =>
       _privacy.invokeMethod<void>('hidePreview', hide);
+
+  @override
+  Future<bool> saveFile(File from, String name) async =>
+      await _files.invokeMethod<bool>('save', {
+        'path': from.path,
+        'name': name,
+      }) ??
+      false;
+
+  @override
+  Future<File?> openFile() async {
+    final folder = Directory(
+      '${(await getTemporaryDirectory()).path}/budgetmates',
+    );
+    await folder.create(recursive: true);
+    final copy = File('${folder.path}/open.backup');
+    final chosen = await _files.invokeMethod<bool>('open', {'path': copy.path});
+    return chosen ?? false ? copy : null;
+  }
+
+  @override
+  Future<List<Uint8List>> pickPhotos({required bool camera}) async => [];
 }

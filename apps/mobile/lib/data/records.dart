@@ -1,7 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:budgetmates_money/budgetmates_money.dart';
-import 'package:meta/meta.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 /// A savings target. It does not reserve money yet.
@@ -121,7 +121,28 @@ abstract interface class RecordStore {
   Future<Records?> load();
   Future<void> save(Records next);
   Future<void> erase();
+
+  /// The photos of these entries, oldest first.
+  Future<List<String>> photos(Set<String> entries);
+  Future<Uint8List?> photo(String id);
+  Future<void> addPhoto(String id, String entry, Uint8List image);
+  Future<void> removePhoto(String id);
+
+  /// Writes a temporary file that only [password] opens.
+  Future<File> backup(String password);
+
+  /// Checks a backup and gets it ready. Nothing in use changes yet.
+  Future<BackupInfo> stage(File from, String password, Preferences keep);
+
+  /// Replaces everything with the backup that was checked last.
+  Future<void> useStaged();
+
+  /// Deletes temporary files.
+  Future<void> clearTemp();
 }
+
+/// What a backup holds.
+typedef BackupInfo = ({Records records, int photos});
 
 /// The saved records cannot be used. Nothing was changed.
 class RecordsProblem implements Exception {
@@ -129,6 +150,39 @@ class RecordsProblem implements Exception {
   const RecordsProblem(this.message);
   @override
   String toString() => message;
+}
+
+/// Saved by a later version of the app.
+class NewerRecords extends RecordsProblem {
+  const NewerRecords() : super('These records need a newer app version');
+}
+
+/// Opens or creates an encrypted database. Throws a [SqliteException] when the
+/// key is wrong.
+///
+/// A backup is opened with a password, so it uses a slower method that makes
+/// guessing expensive.
+Database openEncrypted(File file, String key, {bool backup = false}) {
+  final db = sqlite3.open(file.path);
+  try {
+    // Plain SQLite would ignore the key and store readable text.
+    if (db.select('PRAGMA cipher').isEmpty) {
+      throw const RecordsProblem('Encryption is not available');
+    }
+    if (backup) {
+      db.execute("PRAGMA cipher = 'sqlcipher'");
+      db.execute('PRAGMA kdf_iter = 256000');
+    }
+    db.execute("PRAGMA key = '${key.replaceAll("'", "''")}'");
+    // Reading is what proves the key.
+    db.select('SELECT count(*) FROM sqlite_schema');
+    db.execute('PRAGMA foreign_keys = ON');
+    db.execute('PRAGMA synchronous = EXTRA');
+    return db;
+  } catch (_) {
+    db.close();
+    rethrow;
+  }
 }
 
 /// Each step upgrades the database by one version. Never edit a released step.
@@ -197,7 +251,6 @@ const _versions = [
 
 /// The encrypted file. Every save happens completely or not at all.
 final class RecordFile {
-  @visibleForTesting
   final Database db;
   RecordFile._(this.db);
 
@@ -205,21 +258,23 @@ final class RecordFile {
 
   /// Opens or creates the file. Throws when it is damaged, newer than this app
   /// or locked with another key, and leaves the file as it was.
-  factory RecordFile.open(File file, String key) {
-    if (!_key.hasMatch(key)) throw const RecordsProblem('The key is damaged');
-    final db = sqlite3.open(file.path);
+  ///
+  /// A [backup] takes the person's password as its key.
+  factory RecordFile.open(File file, String key, {bool backup = false}) {
+    if (!backup && !_key.hasMatch(key)) {
+      throw const RecordsProblem('The key is damaged');
+    }
+    final Database db;
     try {
-      // Plain SQLite would ignore the key and store readable text.
-      if (db.select('PRAGMA cipher').isEmpty) {
-        throw const RecordsProblem('Encryption is not available');
-      }
-      db.execute("PRAGMA key = '$key'");
+      db = openEncrypted(file, key, backup: backup);
+    } on SqliteException {
+      throw const RecordsProblem('The records could not be opened');
+    }
+    try {
       final check = db.select('PRAGMA quick_check');
       if (check.length != 1 || check.single.values.single != 'ok') {
         throw const RecordsProblem('The records are damaged');
       }
-      db.execute('PRAGMA foreign_keys = ON');
-      db.execute('PRAGMA synchronous = EXTRA');
       _upgrade(db);
       return RecordFile._(db);
     } on SqliteException {
@@ -234,7 +289,7 @@ final class RecordFile {
   static void _upgrade(Database db) {
     final now = db.userVersion;
     if (now > _versions.length) {
-      throw const RecordsProblem('These records need a newer app version');
+      throw const NewerRecords();
     }
     for (var v = now; v < _versions.length; v++) {
       _whole(db, () {

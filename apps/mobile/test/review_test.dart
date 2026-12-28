@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers.dart';
 
 /// A phone whose records cannot be opened.
-class BrokenRecords implements RecordStore {
+class BrokenRecords extends MemoryRecords {
   @override
   Future<Records?> load() async =>
       throw const RecordsProblem('The records are damaged');

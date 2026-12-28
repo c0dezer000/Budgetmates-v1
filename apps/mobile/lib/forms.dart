@@ -37,7 +37,10 @@ class Setup extends StatefulWidget {
 
   /// Opens the reminder and lock choices.
   final VoidCallback? more;
-  const Setup(this.save, {this.current, this.more, super.key});
+
+  /// Opens backup and restore, or only restore on a new install.
+  final VoidCallback? backup;
+  const Setup(this.save, {this.current, this.more, this.backup, super.key});
   @override
   State<Setup> createState() => _SetupState();
 }
@@ -266,6 +269,13 @@ class _SetupState extends State<Setup> {
           icon: const Icon(Icons.arrow_forward_rounded),
           label: const Text('Set up my budget'),
         ),
+        if (widget.backup != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: widget.backup,
+            child: const Text('Restore a backup'),
+          ),
+        ],
         space,
         Center(
           child: note(
@@ -338,6 +348,13 @@ class _SetupState extends State<Setup> {
           OutlinedButton(
             onPressed: widget.more,
             child: const Text('Reminders and app lock'),
+          ),
+        ],
+        if (old != null && widget.backup != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: widget.backup,
+            child: const Text('Backup and restore'),
           ),
         ],
       ],

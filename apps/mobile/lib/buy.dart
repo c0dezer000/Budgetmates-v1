@@ -1,0 +1,373 @@
+import 'package:budgetmates_money/budgetmates_money.dart';
+import 'package:material_ui/material_ui.dart' hide Flow;
+
+import 'accounts.dart';
+import 'data/records.dart';
+import 'format.dart';
+import 'forms.dart';
+import 'style.dart';
+
+/// Compares paying now, saving first and installments for the same item.
+/// Nothing is saved until the person records a real purchase.
+class CompareSheet extends StatefulWidget {
+  final Records records;
+  final SaveRecords save;
+  final int? price;
+  const CompareSheet(this.records, this.save, {this.price, super.key});
+  @override
+  State<CompareSheet> createState() => _CompareState();
+}
+
+typedef _Way = ({Purchase purchase, PurchaseCheck check, Day? safeDay});
+
+class _CompareState extends State<CompareSheet> {
+  final id = newId();
+  final name = TextEditingController(), fees = TextEditingController();
+  late final price = TextEditingController(
+    text: widget.price == null ? '' : plainPesos(widget.price!),
+  );
+  final count = TextEditingController(), monthly = TextEditingController();
+  final last = TextEditingController(), down = TextEditingController();
+  final running = TextEditingController();
+  late final dueDay = TextEditingController(text: '${today().dayOfMonth}');
+
+  /// Days from today until the purchase.
+  int later = 0;
+
+  /// The way being recorded. Null while comparing.
+  Purchase? buying;
+  String account = Account.main;
+  bool busy = false;
+  String? error;
+
+  List<TextEditingController> get _all => [
+    name,
+    fees,
+    price,
+    count,
+    monthly,
+    last,
+    down,
+    running,
+    dueDay,
+  ];
+  @override
+  void dispose() {
+    for (final c in _all) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Plan get plan => widget.records.plan;
+  bool _typed(TextEditingController c) => c.text.trim().isNotEmpty;
+
+  /// The first field that is not right. Null when all of them are.
+  String? get problem {
+    final cost = parseCentavos(price.text) ?? 0;
+    if (cost <= 0) return 'Enter the cash price.';
+    for (final (c, label) in [
+      (fees, 'delivery and other fees'),
+      (running, 'monthly cost to keep it'),
+    ]) {
+      if (_typed(c) && parseCentavos(c.text) == null) {
+        return 'Check the $label.';
+      }
+    }
+    final day = int.tryParse(dueDay.text.trim()) ?? 0;
+    if (day < 1 || day > 31) return 'Enter a day of the month from 1 to 31.';
+    if (!financed) return null;
+    final n = int.tryParse(count.text.trim()) ?? 0;
+    if (n < 1 || n > 120) return 'Enter 1 to 120 installments.';
+    if ((parseCentavos(monthly.text) ?? 0) <= 0) {
+      return 'Enter the amount of each installment.';
+    }
+    if (_typed(last) && (parseCentavos(last.text) ?? 0) <= 0) {
+      return 'Check the last installment.';
+    }
+    if (_typed(down) && (parseCentavos(down.text) ?? cost) >= cost) {
+      return 'The down payment must be less than the price.';
+    }
+    return null;
+  }
+
+  bool get financed =>
+      _typed(count) || _typed(monthly) || _typed(last) || _typed(down);
+
+  Purchase _purchase({required bool loan, required Day day}) {
+    final due = int.parse(dueDay.text.trim());
+    final keep = parseCentavos(running.text) ?? 0;
+    return Purchase(
+      day: day,
+      price: parseCentavos(price.text)!,
+      fees: parseCentavos(fees.text) ?? 0,
+      down: loan ? parseCentavos(down.text) ?? 0 : 0,
+      installments: loan
+          ? (
+              count: int.parse(count.text.trim()),
+              amount: parseCentavos(monthly.text)!,
+              dueDay: due,
+              finalAmount: _typed(last) ? parseCentavos(last.text) : null,
+            )
+          : null,
+      running: keep > 0 ? (amount: keep, dueDay: due) : null,
+    );
+  }
+
+  /// Looking for the first safe day takes a while, so each answer is kept
+  /// until something is typed.
+  final _safe = <String, Day?>{};
+  Day? _safeDay(Purchase p, String key) => _safe.putIfAbsent(
+    '$key ${[for (final c in _all.skip(1)) c.text].join('|')}',
+    () => earliestSafeDay(plan, today(), p),
+  );
+
+  _Way _way({required bool loan}) {
+    final now = today();
+    final p = _purchase(loan: loan, day: now + later);
+    return (
+      purchase: p,
+      check: checkPurchase(plan, now, p),
+      safeDay: _safeDay(p.on(now), loan ? 'loan' : 'cash'),
+    );
+  }
+
+  Future<void> submit(Purchase p) async {
+    if (name.text.trim().isEmpty) {
+      return setState(() => error = 'Enter what you bought.');
+    }
+    setState(() => busy = true);
+    final ok = await widget.save(
+      (now) => now!.copy(
+        plan: buy(now.plan, id, name.text.trim(), p, account: account),
+      ),
+    );
+    if (!mounted) return;
+    if (ok) return closeSheet(context);
+    setState(() {
+      busy = false;
+      error = 'Could not save. Please retry.';
+    });
+  }
+
+  Widget card(String title, List<Widget> children) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: panel(context, [
+      Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [heading(title, size: 18), ...children],
+        ),
+      ),
+    ]),
+  );
+
+  /// How a purchase on the chosen day turns out, in words and color.
+  Widget verdict(Forecast after) {
+    final dip = after.dips.firstOrNull, short = after.firstShort;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        dip == null
+            ? 'Fits your plan'
+            : [
+                if (plan.buffer! > 0)
+                  'Below your buffer from ${dateLabel(dip.start)}.',
+                if (short != null) 'Cash runs out on ${dateLabel(short)}.',
+              ].join(' '),
+        style: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: dip == null
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(context).colorScheme.error,
+        ),
+      ),
+    );
+  }
+
+  Widget wayCard(String title, _Way way) {
+    final p = way.purchase, after = way.check.after!, end = p.lastPayment;
+    return card(title, [
+      verdict(after),
+      line(
+        'Lowest cash · ${dateLabel(after.lowestDay)}',
+        formatPesos(after.lowest),
+      ),
+      if (p.installments != null) ...[
+        line('Total to pay', formatPesos(p.paid)),
+        line(
+          p.premium < 0 ? 'Less than the cash price' : 'More than cash price',
+          formatPesos(p.premium.abs()),
+        ),
+        line('First payment', dateLabel(p.firstPayment!)),
+        line('Last payment', dateLabel(end!)),
+      ],
+      line('Cost over 12 months', formatPesos(p.totalOver(12))),
+      line(
+        'First safe day',
+        way.safeDay == null ? 'None in a year' : dateLabel(way.safeDay!),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton(
+        onPressed: () => setState(() {
+          buying = p.on(today());
+          error = null;
+        }),
+        child: Text(
+          p.installments == null ? 'I paid cash' : 'I took this plan',
+        ),
+      ),
+    ]);
+  }
+
+  Widget saveCard(_Way cash) {
+    final day = cash.safeDay, now = today();
+    final needed = cash.purchase.price + cash.purchase.fees;
+    final each = day == null ? null : saveFirst(plan, now, needed, day);
+    return card('Save first', [
+      const SizedBox(height: 8),
+      if (day == null)
+        note(
+          context,
+          'No day in the next year keeps your buffer safe. Try a lower price, or change your bills.',
+        )
+      else if (day == now)
+        note(context, 'No need to wait. Your cash already covers it.')
+      else ...[
+        line('Buy in cash on', dateLabel(day)),
+        if (each != null)
+          line(
+            each.paydays == 1
+                ? 'Set aside on 1 payday'
+                : 'Set aside on each of ${each.paydays} paydays',
+            formatPesos(each.each),
+          ),
+        line('Cost over 12 months', formatPesos(cash.purchase.totalOver(12))),
+      ],
+    ]);
+  }
+
+  List<Widget> confirming(Purchase p) {
+    final loan = p.installments != null,
+        now = p.fees + (loan ? p.down : p.price);
+    final after = checkPurchase(plan, today(), p).after!;
+    return [
+      sheetTitle(context, 'Record this purchase'),
+      space,
+      note(
+        context,
+        'Only do this once you really bought it. Budgetmates does not order or pay for anything.',
+      ),
+      space,
+      TextField(
+        controller: name,
+        maxLength: 30,
+        decoration: const InputDecoration(labelText: 'What you bought'),
+      ),
+      space,
+      line('Paid today', formatPesos(now)),
+      if (loan) ...[
+        line('You will owe', formatPesos(p.paid - now)),
+        line('Installments', '${p.installments!.count}'),
+        line('First payment', dateLabel(p.firstPayment!)),
+      ],
+      if (p.running case final r?)
+        line('Monthly cost to keep it', formatPesos(r.amount)),
+      verdict(after),
+      if (now > 0)
+        ...accountChips(
+          'Paid from',
+          openAccounts(plan),
+          account,
+          (a) => setState(() => account = a),
+        ),
+      if (error != null) ...[
+        Text(
+          error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        space,
+      ],
+      FilledButton(
+        onPressed: busy ? null : () => submit(p),
+        child: const Text('Record purchase'),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton(
+        onPressed: busy ? null : () => setState(() => buying = null),
+        child: const Text('Back to comparing'),
+      ),
+    ];
+  }
+
+  List<Widget> comparing() {
+    final wrong = problem, now = today();
+    void typed(String _) => setState(() {});
+    final cash = wrong == null ? _way(loan: false) : null;
+    final missing = cash?.check.missing ?? const <String>[];
+    return [
+      sheetTitle(context, 'Ways to buy'),
+      space,
+      note(context, 'Nothing is saved while you compare.'),
+      space,
+      amountField(price, 'Cash price', changed: typed),
+      space,
+      amountField(fees, 'Delivery and other fees (optional)', changed: typed),
+      space,
+      amountField(
+        running,
+        'Monthly cost to keep it (optional)',
+        changed: typed,
+      ),
+      space,
+      heading('Installment offer (optional)', size: 18),
+      space,
+      wholeField(count, 'Number of installments', changed: typed),
+      space,
+      amountField(monthly, 'Each installment', changed: typed),
+      space,
+      amountField(last, 'Last one, if different', changed: typed),
+      space,
+      amountField(down, 'Down payment', changed: typed),
+      space,
+      wholeField(dueDay, 'Day of the month it is due', changed: typed),
+      space,
+      if (wrong != null)
+        note(context, wrong)
+      else if (missing.isNotEmpty)
+        note(context, 'Still missing in your plan: ${missing.join(', ')}.')
+      else if (cash != null) ...[
+        heading(
+          later == 0
+              ? 'If you buy it today'
+              : 'If you buy it ${dateLabel(now + later)}',
+          size: 18,
+        ),
+        Slider(
+          value: later.toDouble(),
+          max: 365,
+          divisions: 365,
+          label: dateLabel(now + later),
+          semanticFormatterCallback: (v) => dateLabel(now + v.round()),
+          onChanged: (v) => setState(() => later = v.round()),
+        ),
+        const SizedBox(height: 8),
+        wayCard('Cash', cash),
+        if (financed) wayCard('Installments', _way(loan: true)),
+        saveCard(cash),
+        note(
+          context,
+          'Counts your entered bills, and regular pay if it comes on time. Costs you left out are not included.',
+        ),
+      ],
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    shrinkWrap: true,
+    padding: const EdgeInsets.all(20),
+    children: buying == null ? comparing() : confirming(buying!),
+  );
+}

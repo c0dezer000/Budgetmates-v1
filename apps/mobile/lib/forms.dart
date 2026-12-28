@@ -483,6 +483,9 @@ class EntryForm extends StatefulWidget {
   /// The unfinished entry this continues. Its photos are already saved.
   final String? draft;
 
+  /// Compares ways to buy, starting with the typed price.
+  final void Function(int? price)? compare;
+
   /// Shows and adds the receipt photos of the entry with this ID.
   final Widget Function(String id)? photos;
   const EntryForm(
@@ -492,6 +495,7 @@ class EntryForm extends StatefulWidget {
     this.on,
     this.change,
     this.draft,
+    this.compare,
     this.photos,
     super.key,
   });
@@ -1107,12 +1111,22 @@ class _EntryState extends State<EntryForm> {
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
         space,
-        if (k == null)
+        if (k == null) ...[
+          if (widget.compare != null) ...[
+            FilledButton(
+              onPressed: () {
+                closeSheet(context);
+                widget.compare!(price);
+              },
+              child: const Text('Compare ways to buy'),
+            ),
+            const SizedBox(height: 8),
+          ],
           OutlinedButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close preview'),
-          )
-        else
+          ),
+        ] else
           FilledButton(
             onPressed: busy
                 ? null

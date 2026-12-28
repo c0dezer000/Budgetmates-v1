@@ -43,6 +43,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.11 Income by month, alerts inbox and refunds (A06, H05, H07, T05) | Done, version 0.15.0. Quiet hours are not needed, because reminders come at one chosen time. Disputes and lender credits are in Phase 6. Tested on the PC, not on a phone |
 | 2.12 Setup checklist, full settings and history of changes (A04, A07, A08, R05, R06) | Done, version 0.16.0. Category rules wait for budgets in Phase 6, and reserve targets for Phase 3. The history starts when this version is installed. Tested on the PC, not on a phone |
 | 2.13 Yearly and quarterly bills, pausing, kept photo drafts (T07, C04, V02, V03, V07, E07, K04) | Done, version 0.17.0. Tested on the PC, not on a phone |
+| 3.1 Compare cash, installments and save first, and record a real purchase once (G03, G04, G05, G08, K02) | Done, version 0.18.0. Saving a comparison for later, cheaper alternatives and resale value are not built. Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 

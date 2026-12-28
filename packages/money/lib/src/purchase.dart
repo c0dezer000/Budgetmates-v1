@@ -1,3 +1,5 @@
+import 'account.dart';
+import 'journal.dart';
 import 'day.dart';
 import 'forecast.dart';
 import 'plan.dart';
@@ -85,6 +87,13 @@ final class Purchase {
   /// The extra cost of installments over the cash price.
   int get premium => paid - fees - price;
 
+  Iterable<Schedule> get _loan =>
+      _schedules.where((s) => s.flow == Flow.installment);
+
+  /// The days of the first and last installment.
+  Day? get firstPayment => _loan.firstOrNull?.slots.first.day;
+  Day? get lastPayment => _loan.firstOrNull?.slots.last.day;
+
   /// Everything it costs to buy and keep for [months].
   /// Installments due later still count.
   int totalOver(int months) => paid + (running?.amount ?? 0) * months;
@@ -171,4 +180,78 @@ Forecast _with(Forecast base, Purchase p, Day end) => Forecast.of(
 
 void _notPast(Day today, Day day) {
   if (day < today) throw ArgumentError('Choose today or a later day');
+}
+
+/// Records a real purchase with [id], exactly once.
+///
+/// The whole cost is spent today. What is paid later is owed to a new account,
+/// so the installments only pay that down and are never counted twice.
+Plan buy(
+  Plan plan,
+  String id,
+  String name,
+  Purchase p, {
+  String account = Account.main,
+  Category? category,
+}) {
+  final debt = Account('debt:$id', name, AccountKind.credit);
+  if (plan.journal['$id-now'] != null || plan.account(debt.id) != null) {
+    return plan;
+  }
+  final now = (p.installments == null ? p.price : p.down) + p.fees;
+  final later = p.paid - now;
+  var next = plan;
+  if (now > 0) {
+    next = next.spend(
+      '$id-now',
+      p.day,
+      name,
+      now,
+      account: account,
+      category: category,
+    );
+  }
+  if (later > 0) {
+    next = next
+        .addAccount(debt, p.day)
+        .spend(
+          '$id-later',
+          p.day,
+          name,
+          later,
+          account: debt.id,
+          category: category,
+        );
+  }
+  for (final s in p._schedules) {
+    final loan = s.flow == Flow.installment;
+    next = next.addSchedule(
+      Schedule(
+        id: loan ? '$id-due' : '$id-keep',
+        name: loan ? name : '$name running cost',
+        flow: s.flow,
+        amount: s.amount,
+        first: s.repeat.firstAfter(p.day + -1),
+        repeat: s.repeat,
+        times: s.times,
+        finalAmount: s.finalAmount,
+        pays: loan ? debt.id : null,
+      ),
+    );
+  }
+  return next;
+}
+
+/// How much to put aside on each payday to have [price] by [day]. Null when no
+/// reliable pay with an amount comes before it.
+({int paydays, int each})? saveFirst(Plan plan, Day today, int price, Day day) {
+  final paydays = {
+    for (final s in plan.schedules)
+      if (s.flow == Flow.income && s.reliable)
+        for (final o in s.through(day + -1))
+          if (o.day > today && plan.left(o) > 0) o.day,
+  }.length;
+  return paydays == 0
+      ? null
+      : (paydays: paydays, each: (price + paydays - 1) ~/ paydays);
 }

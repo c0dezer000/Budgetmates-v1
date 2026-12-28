@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' hide Flow;
 import 'accounts.dart';
 import 'activity.dart';
 import 'backup.dart';
+import 'buy.dart';
 import 'calendar.dart';
 import 'cash.dart';
 import 'checklist.dart';
@@ -435,6 +436,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         save,
         on: on,
         draft: draft,
+        compare: (price) => sheet(CompareSheet(r, save, price: price)),
         photos: (id) => Receipts(
           store: widget.store,
           phone: widget.phone,

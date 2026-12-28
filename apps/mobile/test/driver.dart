@@ -53,6 +53,14 @@ extension Driver on WidgetTester {
       final IconData i => find.byIcon(i),
       _ => what as Finder,
     };
+    // Long lists only build what is near the screen, so scroll like a person.
+    for (var i = 0; i < 20 && found.evaluate().isEmpty; i++) {
+      await drag(
+        find.byType(Scrollable).hitTestable().last,
+        const Offset(0, -400),
+      );
+      await pumpAndSettle();
+    }
     await ensureVisible(found.last);
     await pumpAndSettle();
     await tap(found.last);

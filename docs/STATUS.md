@@ -1,6 +1,6 @@
 # Status
 
-Updated 28 December 2026. Current phase: 0, baseline. Work is moving to the owner's other device.
+Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owner's first PC, without Android Studio.
 
 ## Phase 0
 
@@ -8,7 +8,7 @@ Updated 28 December 2026. Current phase: 0, baseline. Work is moving to the owne
 |---|---|
 | 0.1 Untouched first commit | Done. All 39 files match the originals by SHA-256 |
 | 0.2 Build plan, status, screen map | Done. All 63 screen codes have a phase |
-| 0.3 Install Flutter and Android Studio | Not done. Do it on the new device |
+| 0.3 Install Flutter, Java and the Android command-line tools | In progress. Flutter 3.50.4 and Temurin 17 go in the `develop` folder of the user profile. The owner must accept the Android licences |
 | 0.4 Android folder and app ID `ph.budgetmates.app` | Not started. Needs 0.3 |
 | 0.5 Packages and lockfiles | Server half done: Prisma removed, ESLint 10, package-lock.json. App half not started |
 | 0.6 Format, strict checks, real-theme tests | Not started |
@@ -17,11 +17,11 @@ Updated 28 December 2026. Current phase: 0, baseline. Work is moving to the owne
 
 The Flutter app has still never been built, analyzed or tested.
 
-## Continue on a new device
+## Setting up another device
 
-1. Install Git, Node 24 or later, Flutter (3.50.4 was the current stable version) and Android Studio. The owner accepts the Android licences. `flutter doctor` must show no Android problems.
+1. Install Git, Node 24 or later, Flutter 3.50.4, and either Android Studio or Java 17 with the Android command-line tools. The owner accepts the Android licences. `flutter doctor` must show no Android problems.
 2. Clone with `git clone -c core.autocrlf=false <repository URL>`, so line endings stay as committed.
-3. Switch to `phase0/join-history`. It contains all work so far.
+3. Start from `main`, on a new branch for each task.
 4. Set the Git name and email for this repository. A clone does not carry them.
 5. Run `npm ci --ignore-scripts`, then `npm audit`, `npm test`, and `npm test`, `npm run lint` and `npm run typecheck` with `-w @budgetmates/api`. Expect 0 warnings, 14 engine tests and 1 API test passing.
 6. Read BUILD-PLAN.md, including the decisions at the end, then start 0.4.
@@ -29,7 +29,7 @@ The Flutter app has still never been built, analyzed or tested.
 ## GitHub
 
 - Repository: https://github.com/c0dezer000/Budgetmates-v1
-- Its old `main` held only AI Workspace files. `phase0/join-history` joins that history (last commit ff28bb3) and keeps only Budgetmates files. The old files stay in history.
+- `main` once held only AI Workspace files. Pull request 3 joined that history (last commit ff28bb3) and keeps only Budgetmates files. The old files stay in history.
 - The rule on `main` requires a pull request and four checks named check, gitleaks, gate/card-and-class and gate/reviews. The workflows behind them belonged to AI Workspace and are gone, so those checks cannot pass. The owner can bypass the rule when merging.
 - In task 0.7, add the new CI, then ask the owner to change the required checks to match it. Until then every pull request into `main` stays blocked without a bypass.
 

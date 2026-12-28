@@ -89,3 +89,4 @@ Changed by the owner:
 
 9. The owner already has a GitHub repository and pushes to it by hand. Do not create a repository, add a remote or push.
 10. Replace the AI Workspace files on the GitHub `main` branch with Budgetmates and keep the old history. No force push.
+11. Use VS Code with the Android command-line tools and Java, without Android Studio. This replaces the Android Studio part of decision 8.

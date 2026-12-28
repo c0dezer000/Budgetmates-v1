@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "adaptive:check": "node .agents/bin/adaptive.mjs check",
+    "adaptive:release": "node .agents/bin/adaptive.mjs release",
+    "quality:scan": "node .agents/bin/quality.mjs",
     "guards": "node .agents/bin/guards.mjs",
     "guards:changed": "node .agents/bin/guards.mjs --changed",
     "guards:baseline": "node .agents/bin/guards.mjs --write-baseline",

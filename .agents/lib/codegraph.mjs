@@ -173,8 +173,8 @@ function resolveFile(abs, files) {
 export const packageName = (s) => (s.startsWith('@') ? s.split('/').slice(0, 2).join('/') : s.split('/')[0]);
 
 /** The whole analysis for a project folder. */
-export function analyze(root, { entries = [], ignore = [], ignoreDeps = [] } = {}) {
-  const all = walk(root).filter((f) => !matchesAny(f, ignore));
+export function analyze(root, { entries = [], ignore = [], ignoreDeps = [], sources = null } = {}) {
+  const all = (sources ? [...sources.keys()] : walk(root)).filter((f) => !matchesAny(f, ignore));
   const absSet = new Set(all.map((f) => resolve(root, f)));
   const rel = (abs) => relative(root, abs).split('\\').join('/');
   const pkg = readJson(join(root, 'package.json')) ?? {};
@@ -184,7 +184,7 @@ export function analyze(root, { entries = [], ignore = [], ignoreDeps = [] } = {
   const usedPackages = new Map();
   const optional = new Set();
   for (const f of all) {
-    const s = scan(readFileSync(join(root, f), 'utf8'));
+    const s = scan(sources ? sources.get(f) : readFileSync(join(root, f), 'utf8'));
     const edges = [];
     for (const imp of s.imports) {
       let target = null;
@@ -250,6 +250,7 @@ export function analyze(root, { entries = [], ignore = [], ignoreDeps = [] } = {
     }
   };
   for (const [f, i] of info) {
+    if (!reach.has(f)) continue;
     for (const e of i.edges) {
       if (e.reexport) continue;
       if (e.namespace || e.sideEffect) {

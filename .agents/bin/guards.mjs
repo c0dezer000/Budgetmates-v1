@@ -42,6 +42,25 @@ function changedFiles(base) {
 
 const changed = flag('--changed') ? changedFiles(value('--base', 'origin/main')) : null;
 const inScope = (file) => !changed || changed.includes(file);
+
+/** The lines this change added, per file: null for a new file (all of it). Only with --changed. */
+function addedLines(base) {
+  const out = new Map();
+  const point = (git(['merge-base', base, 'HEAD']) ?? base).trim();
+  let file = null;
+  for (const l of (git(['-c', 'core.quotepath=off', 'diff', '-U0', '--no-color', '--no-ext-diff', point]) ?? '').split('\n')) {
+    if (l.startsWith('+++ ')) {
+      file = l.startsWith('+++ b/') ? l.slice(6).trim() : null;
+      if (file) out.set(file, new Set());
+    }
+    const m = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(l);
+    if (m && file) for (let i = 0; i < Number(m[2] ?? 1); i++) out.get(file).add(Number(m[1]) + i);
+  }
+  for (const f of (git(['ls-files', '--others', '--exclude-standard']) ?? '').split('\n')) if (f) out.set(f, null);
+  return out;
+}
+// TypeScript's "declared but never used" family. New code must be clean; what was there before is a hint.
+const UNUSED = new Set(['TS6133', 'TS6138', 'TS6192', 'TS6196', 'TS6198', 'TS6199', 'TS6205']);
 const pkg = existsSync(join(root, 'package.json')) ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) : {};
 const ignore = config.ignore ?? [];
 const checks = [];
@@ -58,6 +77,7 @@ if (want('lint')) {
     } catch {
       items = [{ file: '(eslint)', line: 0, name: 'crash', text: (r.stderr || r.stdout).split('\n')[0] }];
     }
+    if(r.status!==0&&!items.length)items.push({file:'(eslint)',line:0,name:'tool failure',text:String(r.error?.message||r.stderr||'No usable lint result').trim().slice(0,300)});
     checks.push({ id: 'lint', label: 'lint', tool: 'eslint', items });
   } else if (pkg.scripts?.lint && !changed) {
     const r = process.platform === 'win32' ? spawnSync('npm run lint --silent', { cwd: root, encoding: 'utf8', shell: true }) : spawnSync('npm', ['run', 'lint', '--silent'], { cwd: root, encoding: 'utf8' });
@@ -70,13 +90,21 @@ if (want('lint')) {
 if (want('types') && existsSync(join(root, 'tsconfig.json'))) {
   const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc');
   if (existsSync(tsc)) {
-    const r = spawnSync(process.execPath, [tsc, '--noEmit', '--pretty', 'false', '-p', root], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const r = spawnSync(process.execPath, [tsc, '--noEmit','--noUnusedLocals','--noUnusedParameters', '--pretty', 'false', '-p', root], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const items = [];
     for (const l of `${r.stdout}`.split('\n')) {
       const m = l.match(/^(.+?)\((\d+),\d+\): error (TS\d+): (.*)$/);
       if (m) items.push({ file: m[1].split('\\').join('/'), line: Number(m[2]), name: m[3], text: m[4] });
     }
-    checks.push({ id: 'types', label: 'types', tool: 'tsc', items: items.filter((i) => inScope(i.file)) });
+    if(r.status!==0&&!items.length)items.push({file:'(typescript)',line:0,name:'tool failure',text:String(r.error?.message||r.stderr||r.stdout||'No usable typecheck result').trim().slice(0,300)});
+    // Only the files in scope, and never unused code that was there before this change: an old project
+    // must not have to be cleaned up before its next pull request.
+    const added = changed ? addedLines(value('--base', 'origin/main')) : new Map();
+    const isNew = (i) => added.has(i.file) && (added.get(i.file) === null || added.get(i.file).has(i.line));
+    const mine = items.filter((i) => inScope(i.file) || i.file === '(typescript)');
+    const old = (i) => UNUSED.has(i.name) && !isNew(i);
+    checks.push({ id: 'types', label: 'types', tool: 'tsc', items: mine.filter((i) => !old(i)) });
+    checks.push({ id: 'unused-before', label: 'unused, older', tool: 'tsc', advisory: true, items: mine.filter(old) });
   } else checks.push({ id: 'types', label: 'types', tool: 'typescript not installed', items: [], skipped: true });
 }
 

@@ -37,7 +37,7 @@ export function resolvePlan(root,p){
   const dirs=['lib','test','integration_test','bin','tool'].filter(n=>existsSync(join(root,dir,n)));
   if(!dirs.length)errors.push('No Dart source folders in '+dir);
   add(dir,'format','dart',['format','--output=none','--set-exit-if-changed',...dirs]);
-  add(dir,'analyze',kind,['analyze']);
+  add(dir,'analyze',kind,['analyze',...(strict(p)?['--fatal-infos','--fatal-warnings']:[])]);
   add(dir,'test',kind,['test']);
   if(app&&strict(p)){
    add(dir,'android',kind,['build','apk','--debug'],true);
@@ -60,6 +60,11 @@ export function resolvePlan(root,p){
    if(base?.dir===dir&&dir!=='.')add(dir,'install',pm,pm==='npm'?['ci']:['install','--frozen-lockfile'],true);
    const required=kind==='nest'||['apps/api','packages/financial-engine'].includes(dir);
    if(required&&!base)errors.push('Missing lockfile for '+dir);
+   if(required&&existsSync(join(root,dir,'tsconfig.json'))){
+     const compiler=join(root,base?.dir??dir,'node_modules','typescript','bin','tsc');
+     const own=join(root,dir,'node_modules','typescript','bin','tsc');
+     tasks.push([dir,'unused-typescript','node',[existsSync(own)?own:compiler,'--noEmit','--noUnusedLocals','--noUnusedParameters','-p','.'],false]);
+   }
    const keys=['lint','typecheck','test','build'];
    if(dir==='apps/api')keys.push('test:integration');
    for(const key of keys){

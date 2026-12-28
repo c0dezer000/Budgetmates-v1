@@ -113,9 +113,13 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          node .agents/bin/quality.mjs --base "origin/${{ github.base_ref }}"
           node .agents/bin/guards.mjs --changed --base "origin/${{ github.base_ref }}" --show 20
       - name: Project checks (fitted to this project's stack; see .agents/policy.json "workflow")
         run: node .agents/bin/checks.mjs
+      - name: Compare project snapshots when baselines exist
+        if: hashFiles('.agents/visual/*.png') != ''
+        run: node .agents/bin/adaptive.mjs visual
 
   gitleaks:
     runs-on: ubuntu-latest

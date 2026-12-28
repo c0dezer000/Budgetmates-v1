@@ -64,10 +64,11 @@ final class Plan {
   Plan withSettings({required int buffer, required Day? nextPayday}) =>
       Plan._(opening, buffer, nextPayday, schedules, journal);
 
+  /// Regular pay has its own dates, so it replaces [nextPayday].
   Plan addSchedule(Schedule s) => Plan._(
     opening,
     buffer,
-    nextPayday,
+    s.flow == Flow.income && s.reliable && !s.repeat.isOnce ? null : nextPayday,
     List.unmodifiable([...schedules, s]),
     journal,
   );
@@ -153,9 +154,12 @@ final class Plan {
     return schedule.through(end).where((o) => o.id == id).firstOrNull;
   }
 
+  /// What was already paid or received for it.
+  int settled(Occurrence o) => _settled[o.id] ?? 0;
+
   /// What is still unpaid, or still to be received.
   int left(Occurrence o) {
-    final rest = o.amount - (_settled[o.id] ?? 0);
+    final rest = o.amount - settled(o);
     return rest < 0 ? 0 : rest;
   }
 

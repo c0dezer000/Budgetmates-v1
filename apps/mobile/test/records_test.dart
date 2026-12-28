@@ -414,4 +414,55 @@ void main() {
     book.close();
     expect(secrets.values.containsKey(RecordBook.firstVersionName), isFalse);
   });
+
+  test('regular pay, part payments and corrections survive a reopen', () async {
+    final day = Day.parse('2027-02-28');
+    final plan = Plan(opening: 100000, buffer: 0, nextPayday: day)
+        .addSchedule(
+          Schedule(
+            id: 'pay',
+            name: 'Salary',
+            flow: Flow.income,
+            amount: 50000,
+            first: day,
+            repeat: Repeat.monthlyFrom(day, other: 15, lastDay: true),
+          ),
+        )
+        .addSchedule(
+          Schedule(
+            id: 'rent',
+            name: 'Rent',
+            flow: Flow.bill,
+            amount: 30000,
+            first: day,
+            repeat: Repeat.monthlyFrom(day),
+            times: 6,
+          ),
+        );
+    var book = RecordBook(file, secrets);
+    await book.load();
+    await book.save(Records('Test', plan));
+    final later = Records(
+      'Test',
+      plan
+          .settle('a', 'rent@2027-02-28', day, 10000)
+          .correctCash('b', day, 80000)
+          .endSchedule('pay', Day.parse('2027-03-31')),
+    );
+    await book.save(later);
+    book.close();
+    book = RecordBook(file, secrets);
+    final read = (await book.load())!;
+    book.close();
+    expect(read.sameAs(later), isTrue);
+    expect(read.plan.cash, 80000);
+    expect(nextDue(read.plan, day).first.amount, -20000);
+    expect(
+      [
+        for (final o in read.plan.schedules.first.through(day.addMonths(3)))
+          '${o.day}',
+      ],
+      ['2027-02-28', '2027-03-15', '2027-03-31'],
+    );
+  });
 }

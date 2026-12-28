@@ -45,6 +45,9 @@ final class Entry {
       lines.where((l) => l.account == account).fold(0, (n, l) => n + l.amount);
   int get cash => on('cash');
 
+  /// Sets cash right without being income or spending.
+  bool get isCorrection => on('equity') != 0 && reverses == null;
+
   bool sameAs(Entry o) =>
       o.id == id &&
       o.day == day &&

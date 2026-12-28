@@ -44,6 +44,19 @@ final class Repeat {
     }
     return Repeat._(null, List.unmodifiable(sorted));
   }
+
+  /// Monthly on the day of [first], and on [other] when there are two.
+  /// [lastDay] keeps a month end such as Feb 28 at every month end.
+  factory Repeat.monthlyFrom(Day first, {int? other, bool lastDay = false}) {
+    if (lastDay && !first.endsMonth) {
+      throw ArgumentError('The first date is not the last day of its month');
+    }
+    final day = lastDay ? 31 : first.dayOfMonth;
+    if (other == day) throw ArgumentError('Choose two different days');
+    return Repeat.monthly([day, ?other]);
+  }
+
+  bool get isOnce => everyDays == null && monthDays.isEmpty;
 }
 
 /// One dated amount from a schedule. The ID stays the same forever.

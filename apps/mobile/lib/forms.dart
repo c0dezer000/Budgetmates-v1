@@ -8,7 +8,20 @@ import 'style.dart';
 typedef SaveRecords = Future<bool> Function(Records next);
 
 /// What a form adds.
-enum Adding { expense, income, bill, goal }
+enum Adding { expense, income, bill, pay, goal }
+
+/// How often a bill or pay comes back.
+enum Often {
+  once('Once'),
+  week('Every week'),
+  twoWeeks('Every 2 weeks'),
+  twiceMonth('Twice a month'),
+  month('Every month');
+
+  final String label;
+  const Often(this.label);
+  bool get monthly => this == twiceMonth || this == month;
+}
 
 class Setup extends StatefulWidget {
   final Records? current;
@@ -28,6 +41,11 @@ class _SetupState extends State<Setup> {
         : formatPesos(old!.plan.buffer!).replaceAll(RegExp('[₱,]'), ''),
   );
   late Day? date = old?.plan.nextPayday;
+
+  /// Regular pay already gives the next payday.
+  late final Day? regular = old == null || old!.plan.nextPayday != null
+      ? null
+      : availableUntilPayday(old!.plan, today()).payday;
   late bool welcome = old == null;
   bool saving = false;
   String? error;
@@ -46,8 +64,7 @@ class _SetupState extends State<Setup> {
     if (n.isEmpty ||
         amount == null ||
         reserve == null ||
-        date == null ||
-        date! <= today()) {
+        (regular == null && (date == null || date! <= today()))) {
       setState(
         () => error = 'Enter your name, valid amounts and a future payday. Use 0 for no buffer.',
       );
@@ -120,13 +137,16 @@ class _SetupState extends State<Setup> {
           ),
           space,
         ],
-        dateButton(
-          context,
-          date,
-          'Next payday',
-          true,
-          (d) => setState(() => date = d),
-        ),
+        if (regular case final day?)
+          line('Next pay', dateLabel(day))
+        else
+          dateButton(
+            context,
+            date,
+            'Next payday',
+            true,
+            (d) => setState(() => date = d),
+          ),
         space,
         amountField(buffer, 'Buffer to keep untouched'),
         space,
@@ -158,6 +178,11 @@ Widget amountField(
     prefixText: '₱ ',
     hintText: '0.00',
   ),
+);
+Widget wholeField(TextEditingController text, String label) => TextField(
+  controller: text,
+  keyboardType: TextInputType.number,
+  decoration: InputDecoration(labelText: label),
 );
 Widget dateButton(
   BuildContext context,
@@ -196,15 +221,61 @@ class EntryForm extends StatefulWidget {
 
 class _EntryState extends State<EntryForm> {
   final title = TextEditingController(), amount = TextEditingController();
+  final other = TextEditingController(), times = TextEditingController();
   final id = newId();
-  Day? date;
+  late Day? date = widget.kind == Adding.pay
+      ? widget.records.plan.nextPayday
+      : null;
+  late Often often = widget.kind == Adding.pay ? Often.twiceMonth : Often.once;
+  bool monthEnd = false;
   bool busy = false;
   String? error;
   @override
   void dispose() {
     title.dispose();
     amount.dispose();
+    other.dispose();
+    times.dispose();
     super.dispose();
+  }
+
+  bool get lastDay => monthEnd && often.monthly && date!.endsMonth;
+
+  /// Null when the second day is not valid.
+  Repeat? get repeat {
+    switch (often) {
+      case Often.once:
+        return Repeat.once;
+      case Often.week:
+        return Repeat.weekly;
+      case Often.twoWeeks:
+        return Repeat.everyTwoWeeks;
+      case Often.month:
+        return Repeat.monthlyFrom(date!, lastDay: lastDay);
+      case Often.twiceMonth:
+        final second = int.tryParse(other.text.trim());
+        if (second == null) return null;
+        try {
+          return Repeat.monthlyFrom(date!, other: second, lastDay: lastDay);
+        } on ArgumentError {
+          return null;
+        }
+    }
+  }
+
+  bool get counted => widget.kind == Adding.bill && often != Often.once;
+
+  /// The first problem with the repeat choices.
+  String? get repeatError {
+    if (repeat == null) {
+      return 'Enter a different day of the month, from 1 to 31.';
+    }
+    final n = times.text.trim();
+    if (counted && n.isNotEmpty) {
+      final count = RegExp(r'^\d{1,3}$').hasMatch(n) ? int.parse(n) : 0;
+      if (count < 1) return 'Enter 1 to 999 payments, or leave it empty.';
+    }
+    return null;
   }
 
   Records adding(Adding k, String name, int amount) {
@@ -212,14 +283,16 @@ class _EntryState extends State<EntryForm> {
     return switch (k) {
       Adding.expense => r.copy(plan: plan.spend(id, today(), name, amount)),
       Adding.income => r.copy(plan: plan.receive(id, today(), name, amount)),
-      Adding.bill => r.copy(
+      Adding.bill || Adding.pay => r.copy(
         plan: plan.addSchedule(
           Schedule(
             id: id,
             name: name,
-            flow: Flow.bill,
+            flow: k == Adding.pay ? Flow.income : Flow.bill,
             amount: amount,
             first: date!,
+            repeat: repeat!,
+            times: counted ? int.tryParse(times.text.trim()) : null,
           ),
         ),
       ),
@@ -230,7 +303,8 @@ class _EntryState extends State<EntryForm> {
   @override
   Widget build(BuildContext context) {
     final k = widget.kind, plan = widget.records.plan, now = today();
-    final scheduled = k == Adding.bill || k == Adding.goal;
+    final repeats = k == Adding.bill || k == Adding.pay;
+    final scheduled = repeats || k == Adding.goal;
     final price = parseCentavos(amount.text);
     final before = availableUntilPayday(plan, now);
     final tried = k != null || price == null || price <= 0
@@ -241,6 +315,15 @@ class _EntryState extends State<EntryForm> {
             trying: Purchase(day: now, price: price),
           );
     final noBuffer = plan.buffer == 0;
+    // Without a pay amount, nothing after payday can be judged.
+    final longer = before.window != null && plan.nextPayday == null;
+    final purchase = tried == null || !longer
+        ? null
+        : Purchase(day: now, price: price!);
+    final check = purchase == null ? null : checkPurchase(plan, now, purchase);
+    final dip = check?.after?.dips.firstOrNull;
+    final gap = dip?.bufferGap ?? tried?.bufferGap ?? 0;
+    final safeDay = dip == null ? null : earliestSafeDay(plan, now, purchase!);
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.all(20),
@@ -275,9 +358,58 @@ class _EntryState extends State<EntryForm> {
           dateButton(
             context,
             date,
-            k == Adding.bill ? 'Due' : 'Target date',
+            k == Adding.bill
+                ? 'Due'
+                : k == Adding.pay
+                ? 'Next pay'
+                : 'Target date',
             k == Adding.goal,
             (d) => setState(() => date = d),
+          ),
+        if (repeats) ...[
+          space,
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final o in Often.values)
+                if (k == Adding.bill || o != Often.once)
+                  ChoiceChip(
+                    label: Text(o.label),
+                    selected: often == o,
+                    onSelected: (_) => setState(() {
+                      often = o;
+                      error = null;
+                    }),
+                  ),
+            ],
+          ),
+          if (often == Often.twiceMonth) ...[
+            space,
+            wholeField(other, 'Other day of the month'),
+          ],
+          if (often.monthly && (date?.endsMonth ?? false))
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Always the last day of the month'),
+              value: monthEnd,
+              onChanged: (v) => setState(() => monthEnd = v),
+            ),
+          if (counted) ...[
+            space,
+            wholeField(times, 'Number of payments (optional)'),
+          ],
+          space,
+          note(
+            context,
+            k == Adding.pay
+                ? 'Enter the least you expect. Safe to spend leaves it out until you record it. Price checks assume it arrives on time.'
+                : 'To change a repeating bill later, stop it and add a new one.',
+          ),
+        ],
+        if (k == Adding.income && widget.records.plan.nextPayday == null)
+          note(
+            context,
+            'For regular pay, open it in Planner instead, so it is not expected twice.',
           ),
         if (k == Adding.goal)
           note(
@@ -287,27 +419,44 @@ class _EntryState extends State<EntryForm> {
         if (k == null) ...[
           note(
             context,
-            'Immediate cash purchase${before.payday == null ? '' : ' · before ${dateLabel(before.payday!)}'}. Includes only entered bills. No money moves.',
+            longer
+                ? 'Paid in cash today. Checks a year ahead with entered bills, and regular pay if it comes on time. No money moves.'
+                : 'Immediate cash purchase${before.payday == null ? '' : ' · before ${dateLabel(before.payday!)}'}. Includes only entered bills. No money moves.',
           ),
           space,
           if (before.window == null)
             const Text('Update your payday in settings first.')
           else if (tried?.window case final window?) ...[
             heading(
-              tried!.bufferGap! > 0
-                  ? '${noBuffer ? 'Cash short' : 'Buffer gap'} ${formatPesos(tried.bufferGap!)}'
-                  : '${formatPesos(tried.amount!)} left to spend',
+              gap > 0
+                  ? '${noBuffer ? 'Cash short' : 'Buffer gap'} ${formatPesos(gap)}'
+                  : '${formatPesos(tried!.amount!)} left to spend',
             ),
-            if (window.firstBelowBuffer case final low?)
+            if (dip?.start ?? window.firstBelowBuffer case final low?)
               Text(
                 noBuffer
                     ? 'Cash first runs out on ${dateLabel(low)}'
                     : 'First below buffer on ${dateLabel(low)}',
               ),
+            if (check?.before!.dips.isNotEmpty ?? false)
+              const Text(
+                'Your plan already falls short in the next year, even without this purchase.',
+              ),
             space,
-            line('Lowest cash', formatPesos(window.lowest)),
+            line('Lowest cash', formatPesos(dip?.cash ?? window.lowest)),
             line('Buffer', formatPesos(plan.buffer!)),
             line('Available before purchase', formatPesos(before.amount!)),
+            if (check != null && dip != null) ...[
+              for (final d in check.after!.dips.skip(1).take(2))
+                line(
+                  noBuffer ? 'Also short' : 'Also below buffer',
+                  '${formatPesos(d.bufferGap)} · ${dateLabel(d.day)}',
+                ),
+              line(
+                'Earliest safe day',
+                safeDay == null ? 'None in the next year' : dateLabel(safeDay),
+              ),
+            ],
           ] else if (amount.text.isNotEmpty)
             const Text('Enter a positive price with up to two decimal places.'),
         ],
@@ -336,6 +485,11 @@ class _EntryState extends State<EntryForm> {
                     );
                     return;
                   }
+                  final wrong = repeats ? repeatError : null;
+                  if (wrong != null) {
+                    setState(() => error = wrong);
+                    return;
+                  }
                   setState(() => busy = true);
                   final ok = await widget.save(
                     adding(k, title.text.trim(), price),
@@ -351,6 +505,94 @@ class _EntryState extends State<EntryForm> {
                   }
                 },
           child: Text(k == null ? 'Close preview' : 'Save ${k.name}'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Asks for one amount: a part payment, part of a pay, or the cash on hand.
+class AmountForm extends StatefulWidget {
+  final String title, label, button;
+  final List<Widget> facts;
+
+  /// Says what is wrong with an amount. Null when it can be saved.
+  final String? Function(int? amount) problem;
+
+  /// Explains what an amount will do, while typing.
+  final String? Function(int amount)? effect;
+
+  /// The records to save. The ID is the same for every try.
+  final Records Function(String id, int amount) next;
+  final SaveRecords save;
+  const AmountForm({
+    required this.title,
+    required this.label,
+    required this.button,
+    required this.facts,
+    required this.problem,
+    required this.next,
+    required this.save,
+    this.effect,
+    super.key,
+  });
+  @override
+  State<AmountForm> createState() => _AmountState();
+}
+
+class _AmountState extends State<AmountForm> {
+  final amount = TextEditingController(), id = newId();
+  bool busy = false;
+  String? error;
+  @override
+  void dispose() {
+    amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    final value = parseCentavos(amount.text), wrong = widget.problem(value);
+    if (wrong != null) return setState(() => error = wrong);
+    setState(() => busy = true);
+    final ok = await widget.save(widget.next(id, value!));
+    if (!mounted) return;
+    if (ok) return Navigator.pop(context);
+    setState(() {
+      busy = false;
+      error = 'Could not save. Please retry.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = parseCentavos(amount.text);
+    final effect = typed == null || widget.problem(typed) != null
+        ? null
+        : widget.effect?.call(typed);
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.all(20),
+      children: [
+        heading(widget.title),
+        space,
+        ...widget.facts,
+        space,
+        amountField(
+          amount,
+          widget.label,
+          changed: (_) => setState(() => error = null),
+        ),
+        space,
+        if (effect != null) note(context, effect),
+        if (error != null)
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        space,
+        FilledButton(
+          onPressed: busy ? null : submit,
+          child: Text(widget.button),
         ),
       ],
     );

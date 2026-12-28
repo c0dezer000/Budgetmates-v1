@@ -134,26 +134,51 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       ),
     ),
   );
-  void enter(Adding? kind) {
-    if (hidden && kind == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Show amounts to use the purchase preview.'),
-        ),
-      );
-      return;
+
+  /// Asks to show amounts first when they are hidden.
+  bool shown(String why) {
+    if (hidden) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Show amounts to $why.')));
     }
+    return !hidden;
+  }
+
+  void enter(Adding? kind) {
+    if (kind == null && !shown('use the purchase preview')) return;
     sheet(EntryForm(r, kind, save));
   }
 
   void settings() {
-    if (hidden) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Show amounts to change your plan.')),
-      );
-      return;
-    }
-    sheet(Setup(save, current: r));
+    if (shown('change your plan')) sheet(Setup(save, current: r));
+  }
+
+  void correctCash() {
+    if (!shown('correct your cash')) return;
+    final cash = plan.cash!;
+    sheet(
+      AmountForm(
+        title: 'Correct cash',
+        label: 'Cash you have now',
+        button: 'Save correction',
+        facts: [
+          line('Cash in this plan', money(cash)),
+          note(
+            context,
+            'Use this when your real cash is different and you cannot name the entry.',
+          ),
+        ],
+        problem: (n) => n == null
+            ? 'Enter the cash you have now. Use 0 for none.'
+            : n == cash
+            ? 'That already matches your plan.'
+            : null,
+        effect: (n) =>
+            'Adds a correction of ${formatPesos(n - cash)}. Your history stays.',
+        next: (id, n) => r.copy(plan: plan.correctCash(id, today(), n)),
+        save: save,
+      ),
+    );
   }
 
   void explain() {
@@ -177,6 +202,13 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           else if (plan.buffer! > 0)
             line('Buffer gap', money(gap)),
           space,
+          if (a.window!.missedPay.isNotEmpty) ...[
+            note(
+              context,
+              'Some pay has not arrived in full. The missing part is not counted.',
+            ),
+            space,
+          ],
           note(
             context,
             'Only entered bills through ${dateLabel(a.payday!)} count. Bills due on payday come before your pay. Future income is excluded. An unlisted cost reduces this amount when recorded.',
@@ -289,14 +321,31 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     ),
   );
 
-  Widget billTile(CashEvent bill) => tile(
-    Icons.receipt_long_outlined,
-    3,
-    bill.name,
-    '${bill.due < clock ? 'Overdue' : 'Due'} · ${dateLabel(bill.due)}',
-    -bill.amount,
-    onTap: () => billDetails(bill),
-  );
+  /// A bill to pay, or pay to receive.
+  Widget dueTile(CashEvent item) {
+    final o = plan.occurrence(item.id)!, pay = item.amount > 0;
+    final often = repeatLabel(o.schedule.repeat), part = plan.settled(o);
+    final late = item.due < clock;
+    final state = pay
+        ? late
+              ? 'Not received'
+              : 'Expected'
+        : late
+        ? 'Overdue'
+        : 'Due';
+    return tile(
+      pay ? Icons.south_west : Icons.receipt_long_outlined,
+      pay ? 0 : 3,
+      item.name,
+      [
+        '$state · ${dateLabel(item.due)}',
+        if (often.isNotEmpty) often,
+        if (part > 0) '${money(part)} ${pay ? 'received' : 'paid'}',
+      ].join(' · '),
+      item.amount.abs(),
+      onTap: () => dueDetails(item),
+    );
+  }
 
   Widget goalTile(Goal goal) => tile(
     Icons.flag_outlined,
@@ -324,6 +373,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         ? 'Undo'
         : undone
         ? 'Reversed'
+        : e.isCorrection
+        ? 'Corrected'
         : e.cash > 0
         ? 'Received'
         : 'Spent';
@@ -346,36 +397,88 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               e.day,
               button: 'Reverse entry',
               question: 'Reverse this entry?',
-              warning: e.settles != null
-                  ? 'Cash and the original unpaid bill will be restored.'
-                  : 'Your totals will update. No funds will move.',
+              warning: e.settles == null || plan.occurrence(e.settles!) == null
+                  ? 'Your totals will update. No funds will move.'
+                  : e.cash > 0
+                  ? 'Cash will go back, and this pay will be expected again.'
+                  : 'Cash and the original unpaid bill will be restored.',
               next: () => r.copy(plan: plan.reverse(e.id, today())),
             ),
     );
   }
 
-  void billDetails(CashEvent bill) {
-    final payment = newId();
+  void dueDetails(CashEvent item) {
+    final o = plan.occurrence(item.id)!, id = newId();
+    final pay = item.amount > 0, left = item.amount.abs();
+    final part = plan.settled(o), repeats = !o.schedule.repeat.isOnce;
     details(
-      bill.name,
-      -bill.amount,
-      bill.due,
-      first: FilledButton(
-        onPressed: () async {
-          final paid = r.copy(
-            plan: plan.settle(payment, bill.id, today(), -bill.amount),
-          );
-          if (await save(paid) && mounted) Navigator.pop(context);
-        },
-        child: const Text('Record full payment today'),
+      item.name,
+      left,
+      item.due,
+      about: part == 0
+          ? null
+          : '${money(part)} of ${money(o.amount)} ${pay ? 'received' : 'paid'} so far.',
+      first: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          space,
+          FilledButton(
+            onPressed: () async {
+              final next = r.copy(
+                plan: plan.settle(id, item.id, today(), left),
+              );
+              if (await save(next) && mounted) Navigator.pop(context);
+            },
+            child: Text(
+              pay
+                  ? 'Record full pay received today'
+                  : 'Record full payment today',
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              recordPart(item);
+            },
+            child: Text(pay ? 'Received part' : 'Pay part'),
+          ),
+        ],
       ),
-      button: 'Remove',
-      question: 'Remove this item?',
-      warning: 'Your totals will update. No funds will move.',
-      next: () {
-        final id = plan.occurrence(bill.id)!.schedule.id;
-        return r.copy(plan: plan.endSchedule(id, bill.due + -1));
-      },
+      button: repeats ? 'Stop repeating' : 'Remove',
+      question: repeats ? 'Stop this and later dates?' : 'Remove this item?',
+      warning: repeats
+          ? 'From ${dateLabel(item.due)} on, it is no longer expected. Your history stays.'
+          : 'Your totals will update. No funds will move.',
+      next: () => r.copy(plan: plan.endSchedule(o.schedule.id, item.due + -1)),
+    );
+  }
+
+  void recordPart(CashEvent item) {
+    final pay = item.amount > 0, left = item.amount.abs();
+    if (!shown(pay ? 'record part of this pay' : 'record a part payment')) {
+      return;
+    }
+    sheet(
+      AmountForm(
+        title: item.name,
+        label: pay ? 'Amount received' : 'Amount paid',
+        button: pay ? 'Record pay' : 'Record payment',
+        facts: [
+          line(pay ? 'Still expected' : 'Left to pay', money(left)),
+          if (pay)
+            note(context, 'If you received more, add the extra as income.'),
+        ],
+        problem: (n) => n == null || n <= 0 || n > left
+            ? 'Enter an amount up to ${formatPesos(left)}.'
+            : null,
+        effect: (n) => n == left
+            ? 'This settles it in full.'
+            : pay
+            ? '${formatPesos(left - n)} will still be missing. It is not counted once payday comes.'
+            : '${formatPesos(left - n)} will still be due on ${dateLabel(item.due)}.',
+        next: (id, n) => r.copy(plan: plan.settle(id, item.id, today(), n)),
+        save: save,
+      ),
     );
   }
 
@@ -432,7 +535,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                   Flexible(
                     child: Text(
                       stale
-                          ? 'Payday reached'
+                          ? plan.nextPayday == null
+                                ? 'Payday needed'
+                                : 'Payday reached'
                           : short > 0
                           ? 'Cash short'
                           : gap > 0
@@ -529,7 +634,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     onTap: onTap,
   );
   List<Widget> page() {
-    final bills = nextDue(plan, clock);
+    final bills = nextDue(plan, clock), pays = nextPay(plan, clock);
+    final arriving = pays.where((p) => p.due <= clock);
     final ledger = plan.journal.entries.reversed;
     final goals = r.goals.where((g) => !g.removed);
     final due = now.due;
@@ -553,6 +659,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                 onPressed: () => enter(Adding.income),
                 child: const Text('Add income'),
               ),
+              OutlinedButton(
+                onPressed: correctCash,
+                child: const Text('Correct cash'),
+              ),
             ],
           ),
           space,
@@ -565,22 +675,38 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         return [
           heading('Planner', size: 30),
           space,
-          note(context, 'One-time bills · Manila dates'),
+          note(context, 'Bills and pay · Manila dates'),
           line('Until payday', due == null ? 'Set your payday' : money(due)),
           space,
-          FilledButton.icon(
-            onPressed: () => enter(Adding.bill),
-            icon: const Icon(Icons.add),
-            label: const Text('Add bill'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: () => enter(Adding.bill),
+                icon: const Icon(Icons.add),
+                label: const Text('Add bill'),
+              ),
+              OutlinedButton(
+                onPressed: () => enter(Adding.pay),
+                child: const Text('Add pay'),
+              ),
+            ],
           ),
           space,
+          if (pays.isNotEmpty) ...[
+            heading('Pay', size: 20),
+            ...pays.map(dueTile),
+            space,
+            heading('Bills', size: 20),
+          ],
           if (bills.isEmpty)
             note(
               context,
               'No bills scheduled. Include every obligation before relying on your limit.',
             )
           else
-            ...bills.map(billTile),
+            ...bills.map(dueTile),
           space,
           action(
             'Check a purchase',
@@ -668,6 +794,12 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             ),
           ]),
           space,
+          if (arriving.isNotEmpty) ...[
+            heading('Has your pay arrived?', size: 20),
+            space,
+            panel(context, arriving.map(dueTile).toList()),
+            space,
+          ],
           Row(
             children: [
               Expanded(child: heading('Upcoming bills', size: 20)),
@@ -682,7 +814,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               Adding.bill,
             )
           else
-            panel(context, bills.take(3).map(billTile).toList()),
+            panel(context, bills.take(3).map(dueTile).toList()),
           space,
           heading('Cash overview', size: 20),
           space,

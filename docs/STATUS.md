@@ -26,8 +26,8 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 1.1 Money engine | Done in `packages/money` |
 | 1.2 Encrypted database and safe move of the v1 plan | Done in `apps/mobile/lib/data`. Not yet run on a phone |
 | 1.3 Connect the app to the engine and database | Done, version 0.2.0. Every screen uses the engine and the encrypted records. budget.dart is now data/old_plan.dart and only reads old plans. vault.dart is gone. Tested on the PC with real files, not on a phone |
-| 1.4 Repeating pay and bills, part payments and cash correction on screen | Next. Until then the purchase check on screen still stops at payday |
-| 1.5 Repeat the skipped phone checks | After 1.4. Also check that the old plan on the phone moves and still shows its amount |
+| 1.4 Repeating pay and bills, part payments and cash correction on screen | Done, version 0.3.0. Tested on the PC, not on a phone |
+| 1.5 Repeat the skipped phone checks | Next, with the owner. Also check that the old plan on the phone moves and still shows its amount |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -46,13 +46,26 @@ What changed on screen in 1.3:
 - Bills due on payday now lower the amount.
 - An undo is its own line in Activity. The first entry stays, crossed out.
 - Removing a bill keeps its record in the database, but no screen shows removed bills yet.
-- On payday itself, Home asks for the next payday, because no pay amount was entered.
+- On payday itself, Home asks for the next payday when no regular pay was entered.
 - Damaged records show the reason and Retry. Nothing is overwritten.
+
+What changed on screen in 1.4:
+
+- Planner has Add pay: weekly, every 2 weeks, twice a month or monthly. Regular pay replaces the payday entered at setup.
+- Bills can repeat the same way, with an optional number of payments. Stop repeating ends later dates and keeps history.
+- Bills and pay can be recorded in part. The rest stays due under the same date.
+- Home asks "Has your pay arrived?" on payday and after, until it is recorded.
+- Activity has Correct cash. It adds an entry that can be undone.
+- With regular pay entered, the purchase check looks a year ahead and shows the earliest safe day. Without it, the check still stops at payday.
+
+Limits left for Phase 2: a single date cannot be skipped, a saved bill or pay cannot be edited, and pay that never comes stays listed until that pay is stopped.
+
+Open question for the owner: on payday, before pay is recorded, "Safe to spend" covers only that day, so it can look high. The purchase check does look further.
 
 Rules to know:
 
 - Bills due on payday count before that pay. Overdue bills count today.
-- Late or uncertain pay is never counted. It is listed as missed.
+- Late or uncertain pay is never counted. It is listed as missed. If pay arrives in part, payday moves on and the rest is not counted.
 - Missing cash, buffer or payday gives no amount and names what is missing.
 - To change a repeating bill, end it and start a new one. Editing it would break links to its payments.
 - A safe day looks up to a year ahead and covers every installment, or 12 months, plus at least a month. It assumes pay arrives on time.

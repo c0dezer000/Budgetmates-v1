@@ -19,3 +19,12 @@ String newId() {
       random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
 }
+
+/// Empty for something that happens once.
+String repeatLabel(Repeat r) => switch ((r.everyDays, r.monthDays.length)) {
+  (7, _) => 'Every week',
+  (14, _) => 'Every 2 weeks',
+  (_, 1) => 'Every month',
+  (_, 2) => 'Twice a month',
+  _ => '',
+};

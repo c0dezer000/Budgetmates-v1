@@ -43,6 +43,9 @@ final class Day implements Comparable<Day> {
   bool operator >(Day other) => number > other.number;
   bool operator >=(Day other) => number >= other.number;
 
+  /// The last day of its month.
+  bool get endsMonth => (this + 1).dayOfMonth == 1;
+
   Day addMonths(int months) {
     final index = year * 12 + month - 1 + months;
     return Day.clamped(index ~/ 12, index % 12 + 1, dayOfMonth);

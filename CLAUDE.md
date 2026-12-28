@@ -14,7 +14,7 @@ Read README.md, Budgetmates-Context.md, GOAL.md and docs/cards. Preserve the vis
 
 ## Current business limits
 
-An alias, cleared cash, next payday and buffer create one personal space. Entered one-time bills due up to and on payday count. Marking a bill paid adds an entry linked to the bill by its permanent ID. Undo adds a linked entry and reopens the bill. History is append-only. Persisted values are integer centavos. Goals are target dates and amounts only. The purchase check simulates an immediate cash price. Assistant uses preset questions and local arithmetic. No loan model, imports, shared membership, remote history, automatic income or AI provider is connected.
+An alias, cleared cash, next payday and buffer create one personal space. Entered bills due up to and on payday count, once or repeating, in full or in part. Regular pay sets the payday, and is cash only once recorded. Marking a bill paid adds an entry linked to the bill by its permanent ID. Undo adds a linked entry and reopens the bill. History is append-only. Persisted values are integer centavos. Goals are target dates and amounts only. The purchase check simulates an immediate cash price, a year ahead when regular pay is entered. Assistant uses preset questions and local arithmetic. No loan model, imports, shared membership, remote history, automatic income or AI provider is connected.
 
 ## Priority work
 

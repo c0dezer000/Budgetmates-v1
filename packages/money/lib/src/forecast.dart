@@ -43,6 +43,10 @@ final class Dip {
   int get cashShort => cash < 0 ? -cash : 0;
 }
 
+/// Pay that is late, or that came only in part, is not cash to count on.
+bool _notCounted(Plan plan, Occurrence pay, Day today) =>
+    pay.day < today || (pay.day == today && plan.settled(pay) > 0);
+
 /// Everything unpaid or still to come through [end].
 ({List<CashEvent> events, List<Occurrence> missedPay}) upcoming(
   Plan plan,
@@ -56,7 +60,7 @@ final class Dip {
       if (left == 0) continue;
       if (s.flow == Flow.income) {
         if (!s.reliable) continue;
-        if (o.day < today) {
+        if (_notCounted(plan, o, today)) {
           missed.add(o);
           continue;
         }
@@ -84,7 +88,7 @@ final class Forecast {
   final int buffer;
   final List<CashEvent> events;
 
-  /// Reliable pay that never arrived. It is not counted.
+  /// Reliable pay that never arrived in full. The rest is not counted.
   final List<Occurrence> missedPay;
 
   late final int lowest;
@@ -197,7 +201,7 @@ Available availableUntilPayday(Plan plan, Day today, {Purchase? trying}) {
     if (s.flow != Flow.income || !s.reliable) continue;
     final far = today.addMonths(24);
     for (final o in s.through(s.first > far ? s.first : far)) {
-      if (o.day < today || plan.left(o) == 0) continue;
+      if (_notCounted(plan, o, today) || plan.left(o) == 0) continue;
       if (payday == null || o.day < payday) payday = o.day;
       break;
     }
@@ -230,15 +234,30 @@ Available availableUntilPayday(Plan plan, Day today, {Purchase? trying}) {
 
 /// What to show as unpaid: everything overdue, and the next one of each
 /// schedule, in date order.
-List<CashEvent> nextDue(Plan plan, Day today) {
+List<CashEvent> nextDue(Plan plan, Day today) =>
+    _next(plan, today, (s) => s.flow != Flow.income);
+
+/// Pay to receive: everything that has not arrived, and the next one of each.
+List<CashEvent> nextPay(Plan plan, Day today) =>
+    _next(plan, today, (s) => s.flow == Flow.income);
+
+List<CashEvent> _next(Plan plan, Day today, bool Function(Schedule) wanted) {
   final due = <CashEvent>[], far = today.addMonths(24);
-  for (final s in plan.schedules.where((s) => s.flow != Flow.income)) {
+  for (final s in plan.schedules.where(wanted)) {
     for (final o in s.through(s.first > far ? s.first : far)) {
       final left = plan.left(o);
       if (left == 0) continue;
       final late = o.day < today;
-      due.add(CashEvent(o.id, s.name, late ? today : o.day, o.day, -left));
-      if (!late) break;
+      due.add(
+        CashEvent(
+          o.id,
+          s.name,
+          late ? today : o.day,
+          o.day,
+          s.flow.signed(left),
+        ),
+      );
+      if (s.flow == Flow.income ? !_notCounted(plan, o, today) : !late) break;
     }
   }
   return due..sort((a, b) {

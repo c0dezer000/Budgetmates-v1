@@ -56,6 +56,17 @@ final class Repeat {
     return Repeat.monthly([day, ?other]);
   }
 
+  /// The first of the chosen month days after [day].
+  Day firstAfter(Day day) {
+    if (monthDays.isEmpty) throw StateError('This does not repeat monthly');
+    for (var i = day.year * 12 + day.month - 1; ; i++) {
+      for (final d in monthDays) {
+        final next = Day.clamped(i ~/ 12, i % 12 + 1, d);
+        if (next > day) return next;
+      }
+    }
+  }
+
   bool get isOnce => everyDays == null && monthDays.isEmpty;
 }
 
@@ -162,3 +173,43 @@ final class Schedule {
     }
   }
 }
+
+/// Regular pay on the given days of the month, each with its own amount.
+///
+/// It starts after [today]. Pay that came today is already in the cash the
+/// person enters. Equal amounts share one schedule.
+List<Schedule> monthlyPay(
+  Day today,
+  String id,
+  String name,
+  Map<int, int> amounts,
+) {
+  Schedule pay(String id, String name, int amount, List<int> days) {
+    final repeat = Repeat.monthly(days);
+    return Schedule(
+      id: id,
+      name: name,
+      flow: Flow.income,
+      amount: amount,
+      first: repeat.firstAfter(today),
+      repeat: repeat,
+    );
+  }
+
+  if (amounts.values.toSet().length == 1) {
+    return [
+      pay(id, name, amounts.values.first, [...amounts.keys]),
+    ];
+  }
+  return [
+    for (final MapEntry(key: day, value: amount) in amounts.entries)
+      pay('$id-$day', '$name (${_nth(day)})', amount, [day]),
+  ];
+}
+
+String _nth(int day) => switch (day) {
+  1 || 21 || 31 => '${day}st',
+  2 || 22 => '${day}nd',
+  3 || 23 => '${day}rd',
+  _ => '${day}th',
+};

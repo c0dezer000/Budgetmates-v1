@@ -55,6 +55,141 @@ class _SetupState extends State<Setup> {
       ? null
       : availableUntilPayday(old!.plan, today()).payday;
   late bool welcome = old == null;
+
+  // How a new plan is paid. Twice a month on 15 and 30 is the usual one here.
+  Often often = Often.twiceMonth;
+  final day1 = TextEditingController(text: '15');
+  final day2 = TextEditingController(text: '30');
+  final pay1 = TextEditingController(), pay2 = TextEditingController();
+  final id = newId();
+
+  /// The chosen month days. Null when they are not valid.
+  List<int>? get days {
+    final typed = [day2, if (often == Often.twiceMonth) day1];
+    final list = [for (final d in typed) int.tryParse(d.text.trim()) ?? 0];
+    final valid = list.every((d) => d >= 1 && d <= 31);
+    return valid && {...list}.length == list.length ? list : null;
+  }
+
+  Day? get payday {
+    if (!often.monthly) return date;
+    final chosen = days;
+    return chosen == null ? null : Repeat.monthly(chosen).firstAfter(today());
+  }
+
+  /// The amount fields in use.
+  List<TextEditingController> get pays => [
+    if (often != Often.once) pay2,
+    if (often == Often.twiceMonth) pay1,
+  ];
+
+  /// The first problem with how a new plan is paid.
+  String? get payError {
+    if (often.monthly && days == null) {
+      return often == Often.month
+          ? 'Enter a day of the month from 1 to 31.'
+          : 'Enter two different days of the month, from 1 to 31.';
+    }
+    if (payday == null || payday! <= today()) return 'Choose a future payday.';
+    if (pays.any((p) => p.text.trim().isNotEmpty) &&
+        pays.any((p) => (parseCentavos(p.text) ?? 0) <= 0)) {
+      return 'Enter every payday amount, or leave them all empty.';
+    }
+    return null;
+  }
+
+  Plan paid(int opening, int reserve) {
+    final start = Plan(opening: opening, buffer: reserve, nextPayday: payday);
+    if (pays.every((p) => p.text.trim().isEmpty)) return start;
+    final amounts = [for (final p in pays) parseCentavos(p.text)!];
+    final added = often.monthly
+        ? monthlyPay(
+            today(),
+            id,
+            'Salary',
+            Map.fromIterables(days!.reversed, amounts.reversed),
+          )
+        : [
+            Schedule(
+              id: id,
+              name: 'Salary',
+              flow: Flow.income,
+              amount: amounts.single,
+              first: date!,
+              repeat: often == Often.week
+                  ? Repeat.weekly
+                  : Repeat.everyTwoWeeks,
+            ),
+          ];
+    return added.fold(start, (plan, s) => plan.addSchedule(s));
+  }
+
+  List<Widget> payFields(BuildContext context) => [
+    heading('How are you paid?', size: 18),
+    space,
+    Wrap(
+      spacing: 8,
+      children: [
+        for (final o in Often.values.reversed)
+          ChoiceChip(
+            label: Text(o == Often.once ? 'Not regular' : o.label),
+            selected: often == o,
+            onSelected: (_) => setState(() {
+              often = o;
+              error = null;
+            }),
+          ),
+      ],
+    ),
+    space,
+    if (often == Often.twiceMonth) ...[
+      wholeField(
+        day1,
+        'First payday of the month',
+        changed: (_) => setState(() {}),
+      ),
+      space,
+      amountField(pay1, 'Amount on the first payday'),
+      space,
+    ],
+    if (often.monthly)
+      wholeField(
+        day2,
+        often == Often.month
+            ? 'Payday of the month'
+            : 'Second payday of the month',
+        changed: (_) => setState(() {}),
+      )
+    else
+      dateButton(
+        context,
+        date,
+        'Next payday',
+        true,
+        (d) => setState(() => date = d),
+      ),
+    space,
+    if (often != Often.once) ...[
+      amountField(
+        pay2,
+        often == Often.twiceMonth
+            ? 'Amount on the second payday'
+            : 'Amount each payday',
+      ),
+      space,
+      note(
+        context,
+        [
+          if (often.monthly && payday != null)
+            'Next payday: ${dateLabel(payday!)}.',
+          'Enter the least you take home, or leave it empty if you are not sure.',
+          if (often.monthly) 'Short months use their last day.',
+          'If you were paid today, include it in your cash above.',
+        ].join(' '),
+      ),
+      space,
+    ],
+  ];
   bool saving = false;
   String? error;
   @override
@@ -62,6 +197,9 @@ class _SetupState extends State<Setup> {
     name.dispose();
     balance.dispose();
     buffer.dispose();
+    for (final c in [day1, day2, pay1, pay2]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -72,28 +210,29 @@ class _SetupState extends State<Setup> {
     if (n.isEmpty ||
         amount == null ||
         reserve == null ||
-        (regular == null && (date == null || date! <= today()))) {
+        (old != null &&
+            regular == null &&
+            (date == null || date! <= today()))) {
       setState(
         () => error = 'Enter your name, valid amounts and a future payday. Use 0 for no buffer.',
       );
       return;
     }
+    final wrong = old == null ? payError : null;
+    if (wrong != null) return setState(() => error = wrong);
     setState(() => saving = true);
     final ok = await widget.save((now) {
       if (now == null) {
-        return Records(
-          n,
-          Plan(opening: amount, buffer: reserve, nextPayday: date),
-        );
+        return Records(n, paid(amount, reserve));
       }
-      final paid = now.plan.withSettings(buffer: reserve, nextPayday: null);
+      final kept = now.plan.withSettings(buffer: reserve, nextPayday: null);
       // Regular pay may have been saved after this form was opened.
-      final known = availableUntilPayday(paid, today()).payday != null;
+      final known = availableUntilPayday(kept, today()).payday != null;
       return now.copy(
         name: n,
         plan: known
-            ? paid
-            : paid.withSettings(buffer: reserve, nextPayday: date),
+            ? kept
+            : kept.withSettings(buffer: reserve, nextPayday: date),
       );
     });
     if (!mounted) return;
@@ -155,7 +294,9 @@ class _SetupState extends State<Setup> {
           ),
           space,
         ],
-        if (regular case final day?)
+        if (old == null)
+          ...payFields(context)
+        else if (regular case final day?)
           line('Next pay', dateLabel(day))
         else
           dateButton(
@@ -197,8 +338,13 @@ Widget amountField(
     hintText: '0.00',
   ),
 );
-Widget wholeField(TextEditingController text, String label) => TextField(
+Widget wholeField(
+  TextEditingController text,
+  String label, {
+  ValueChanged<String>? changed,
+}) => TextField(
   controller: text,
+  onChanged: changed,
   keyboardType: TextInputType.number,
   decoration: InputDecoration(labelText: label),
 );

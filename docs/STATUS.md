@@ -1,6 +1,6 @@
 # Status
 
-Updated 28 December 2026. Current phase: 1, money core. Phase 0 is built, but its pull request is not merged and has no Codex review yet. Work continues on the owner's first PC, without Android Studio.
+Updated 28 December 2026. Current phase: 1, money core. Phase 0 is built, but its pull request is not merged. Work continues on the owner's first PC, without Android Studio.
 
 ## Phase 0
 
@@ -28,6 +28,8 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 1.3 Connect the app to the engine and database | Done, version 0.2.0. Every screen uses the engine and the encrypted records. budget.dart is now data/old_plan.dart and only reads old plans. vault.dart is gone. Runs on the phone as part of 0.3.0 |
 | 1.4 Repeating pay and bills, part payments and cash correction on screen | Done, version 0.3.0. These new features are tested on the PC, not on a phone |
 | 1.5 Repeat the skipped phone checks | Done on 28 December 2026 with version 0.3.0 on the POCO X6 Pro. A new install opened empty. ₱15,000 cash, a ₱1,000 buffer and three bills gave ₱2,800. Undo restored the cash and kept both entries. A ₱4,000 price gave a ₱1,200 buffer gap on Jan 7 and lowest cash of −₱200, and Home still said ₱2,800 after. Light and dark mode both work. The owner entered the ₱350 expense, but ₱2,450 was not seen in a screenshot |
+| 1.6 Codex review of Phases 0 and 1 | Reviewed at 45983d0. All six findings were real and are fixed, each with a test that failed first. Codex could not run the Dart and Flutter checks, so it has not confirmed them |
+| 1.7 Twice-a-month pay in setup | Done, version 0.4.0. Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -60,7 +62,16 @@ What changed on screen in 1.4:
 
 Limits left for Phase 2: a single date cannot be skipped, a saved bill or pay cannot be edited, and pay that never comes stays listed until that pay is stopped.
 
-Open question for the owner: on payday, before pay is recorded, "Safe to spend" covers only that day, so it can look high. The purchase check does look further.
+What the Codex review changed in 1.6:
+
+- Pay counts only once it is recorded. From payday on, or after any part of it arrives, the rest is not counted anywhere. Safe to spend then looks to the next payday.
+- Forms change the latest records, not the copy they were opened with. A save that finishes late closes only its own form.
+- A file that held a plan but lost its settings is reported as damaged, not shown as a new install.
+- The purchase check shows the lowest cash of the whole check, with its date.
+- A delete that stops halfway blocks saving and finishes on the next start.
+- CI fails on any npm advisory, not only high ones.
+
+Setup asks how the person is paid. Twice a month on 15 and 30 is chosen first, with an amount for each. Empty amounts keep only the next date. Pay moved earlier by a weekend or holiday, and 13th month pay, come in Phase 2.
 
 Rules to know:
 

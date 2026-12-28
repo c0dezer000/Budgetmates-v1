@@ -98,3 +98,5 @@ Changed by the owner:
     - A photo never creates or changes an entry. Deleting a photo keeps the entry.
     - If camera permission is refused, the gallery and manual entry still work.
     - Reading text from photos, matching duplicates and batch import stay in Phase 6.
+14. From payday until pay is recorded, "Safe to spend" looks ahead to the next payday and does not count pay that has not arrived. Bills due on that next payday count before its pay. Without a later payday, the app names the missing date.
+15. Setup asks for regular pay, with twice a month on 15 and 30 chosen first and an amount for each payday.

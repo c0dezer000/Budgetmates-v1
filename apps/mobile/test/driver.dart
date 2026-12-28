@@ -77,6 +77,22 @@ extension Driver on WidgetTester {
   Future<void> home() => go(Icons.home_outlined);
 
   /// Draws something at each width, in light and dark, with large text.
+  /// Checks what is on screen: labels for screen readers, buttons that are
+  /// large enough, and text that stands out.
+  Future<void> accessible(String why) async {
+    final reader = ensureSemantics();
+    await pumpAndSettle();
+    for (final rule in [
+      labeledTapTargetGuideline,
+      androidTapTargetGuideline,
+      textContrastGuideline,
+    ]) {
+      final result = await rule.evaluate(this);
+      expect(result.passed, isTrue, reason: '$why: ${result.reason}');
+    }
+    reader.dispose();
+  }
+
   Future<void> everySize(
     RecordStore Function() store,
     Future<void> Function() steps,
@@ -86,6 +102,7 @@ extension Driver on WidgetTester {
         await open(store(), width: width, text: 1.6, mode: mode);
         await steps();
         expect(takeException(), isNull, reason: '$mode $width');
+        await accessible('$mode $width');
         await quit();
       }
     }

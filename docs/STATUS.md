@@ -45,6 +45,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.13 Yearly and quarterly bills, pausing, kept photo drafts (T07, C04, V02, V03, V07, E07, K04) | Done, version 0.17.0. Tested on the PC, not on a phone |
 | 3.1 Compare cash, installments and save first, and record a real purchase once (G03, G04, G05, G08, K02) | Done, version 0.18.0. Saving a comparison for later, cheaper alternatives and resale value are not built. Tested on the PC, not on a phone |
 | 3.2 Goals that hold money: set aside, take back, plan together, emergency fund, buy with it (G01, G02, G06, G07, X01, X07) | Done, version 0.19.0. Pausing a goal and automatic set-aside on payday are not built. Tested on the PC, not on a phone |
+| 3.3 Installment plans: total owed, needs per month, early payoff, late fees, last payment date (P02, P03, P04, P05, P06, X05) | Done, version 0.20.0. Matches the five plans of the brief (₱50,200). Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 

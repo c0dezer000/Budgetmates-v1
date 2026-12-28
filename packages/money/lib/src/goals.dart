@@ -106,7 +106,8 @@ int monthlyBills(Plan plan, Day today) {
   for (final s in plan.schedules) {
     if (s.flow == Flow.income || s.flow == Flow.savings) continue;
     for (final o in s.through(today.addMonths(12) + -1)) {
-      if (o.day >= today) sum += o.amount;
+      // A debt that was paid off early costs nothing more.
+      if (o.day >= today) sum += plan.settled(o) + plan.left(o);
     }
   }
   return (sum + 11) ~/ 12;

@@ -17,6 +17,7 @@ import 'data/records.dart';
 import 'format.dart';
 import 'goals.dart';
 import 'inbox.dart';
+import 'installments.dart';
 import 'income.dart';
 import 'forms.dart';
 import 'phone.dart';
@@ -878,6 +879,89 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     );
   }
 
+  void installments() => sheet(
+    InstallmentsSheet(
+      live: live,
+      money: money,
+      add: () {
+        if (shown('add an installment plan')) sheet(LoanForm(save));
+      },
+      open: openLoan,
+      tile: tile,
+    ),
+  );
+
+  void openLoan(String id) => sheet(
+    LoanSheet(
+      live: live,
+      id: id,
+      money: money,
+      payOff: () => payOff(id),
+      fee: () => addFee(id),
+      balance: () => correctBalance(id),
+      pay: (loan) {
+        final due = loan.next!;
+        recordPart(
+          CashEvent(
+            due.id,
+            due.schedule.name,
+            due.day,
+            due.day,
+            -loan.left.first.left,
+          ),
+          full: true,
+        );
+      },
+    ),
+  );
+
+  void payOff(String id) {
+    if (!shown('pay this off')) return;
+    final owed = -plan.balanceOf(id)!;
+    sheet(
+      AmountForm(
+        title: 'Paid off early',
+        label: 'Amount you paid',
+        button: 'Record payment',
+        start: owed,
+        facts: [
+          note(
+            context,
+            'Ask your lender for the exact amount first. Only record this after you paid.',
+          ),
+          line('Left to pay', money(owed)),
+        ],
+        problem: (n) => n == null || n <= 0 ? 'Enter what you paid.' : null,
+        effect: (n) => n < owed
+            ? 'You saved ${formatPesos(owed - n)}. Later payments are no longer due.'
+            : n > owed
+            ? 'Includes ${formatPesos(n - owed)} in fees. Later payments are no longer due.'
+            : 'Later payments are no longer due.',
+        next: (now, entry, n, paid) => now.copy(
+          plan: now.plan.payOff(entry, paid.day, id, n, from: paid.account),
+        ),
+        accounts: openAccounts(plan, debts: false),
+        save: save,
+      ),
+    );
+  }
+
+  void addFee(String id) {
+    if (!shown('add a fee')) return;
+    sheet(
+      AmountForm(
+        title: 'Add a late fee',
+        label: 'Fee',
+        button: 'Add fee',
+        facts: [note(context, 'It is added to the next payment.')],
+        problem: (n) => n == null || n <= 0 ? 'Enter the fee.' : null,
+        next: (now, entry, n, _) =>
+            now.copy(plan: now.plan.addFee(entry, today(), id, n)),
+        save: save,
+      ),
+    );
+  }
+
   Goal goalOf(String id) => r.goals.firstWhere((g) => g.id == id);
 
   void openGoal(String id) => sheet(
@@ -1028,7 +1112,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final due = e.settles == null ? null : plan.occurrence(e.settles!);
     final counts = e.reverses == null && !j.isReversed(e.id);
     final back = plan.refunded(e.id);
-    final whole = back == 0 && e.refunds == null;
+    final whole = plan.canReverse(e.id) && e.refunds == null;
     details(
       e.title,
       e.amount,
@@ -1084,7 +1168,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               child: const Text('Record a refund'),
             ),
           ],
-          if (counts && whole && !e.isCorrection && !e.moves) ...[
+          if (counts &&
+              whole &&
+              !e.isCorrection &&
+              !e.moves &&
+              e.paysOff == null) ...[
             space,
             FilledButton(
               onPressed: () {
@@ -1096,7 +1184,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           ],
         ],
       ),
-      button: counts && back == 0 ? 'Reverse entry' : null,
+      button: counts && plan.canReverse(e.id) ? 'Reverse entry' : null,
       question: 'Reverse this entry?',
       warning: due == null
           ? 'Your totals will update. No funds will move.'
@@ -1561,6 +1649,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             OutlinedButton(
               onPressed: () => enter(null),
               child: const Text('Check a purchase'),
+            ),
+            OutlinedButton(
+              onPressed: installments,
+              child: const Text('Installments'),
             ),
             OutlinedButton(
               onPressed: income,

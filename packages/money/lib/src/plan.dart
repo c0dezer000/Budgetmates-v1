@@ -21,6 +21,9 @@ final class Plan {
   final Map<String, Schedule> _byId;
   final Map<String, int> _settled;
 
+  /// The debts that were paid off early.
+  final Set<String> _closed;
+
   Plan({
     int? opening,
     int? buffer,
@@ -48,7 +51,8 @@ final class Plan {
     this.journal,
     this.accounts,
   ) : _byId = {for (final s in schedules) s.id: s},
-      _settled = _settledIn(journal) {
+      _settled = _settledIn(journal),
+      _closed = {for (final e in journal.active) ?e.paysOff} {
     if ((opening ?? 0) < 0 || (buffer ?? 0) < 0) {
       throw ArgumentError('Opening cash and buffer cannot be below 0');
     }
@@ -464,7 +468,21 @@ final class Plan {
   /// Undoes an entry and keeps both in history. Its refunds are undone first.
   Plan reverse(String id, Day day) {
     if (refunded(id) > 0) throw ArgumentError('Undo its refund first');
+    if (!canReverse(id)) throw ArgumentError('Undo the early payment first');
     return _with(journal.reverse(id, day));
+  }
+
+  /// Records an entry that a rule prepared.
+  Plan post(Entry e) => _with(journal.post(e));
+
+  /// Whether the entry can be undone now. A payment of a debt that was paid
+  /// off later cannot, because that amount depended on it.
+  bool canReverse(String id) {
+    final e = journal[id];
+    return refunded(id) == 0 &&
+        (e == null ||
+            e.paysOff != null ||
+            !e.lines.any((l) => _closed.contains(l.account)));
   }
 
   /// What already came back from this spending.
@@ -548,8 +566,9 @@ final class Plan {
         e.reverses != null ||
         e.isCorrection ||
         e.moves ||
+        e.paysOff != null ||
         e.refunds != null ||
-        refunded(id) > 0) {
+        !canReverse(id)) {
       throw ArgumentError('This entry cannot be corrected: $id');
     }
     final name = (title ?? e.title).trim(), on = day ?? e.day;
@@ -644,6 +663,7 @@ final class Plan {
 
   /// What is still unpaid, or still to be received.
   int left(Occurrence o) {
+    if (_closed.contains(o.schedule.pays)) return 0;
     final rest = o.amount - settled(o);
     return rest < 0 ? 0 : rest;
   }

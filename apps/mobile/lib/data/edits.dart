@@ -105,6 +105,7 @@ _Facts _goal(Goal g) => {
 String _entry(Entry e) => switch (e) {
   _ when e.reverses != null => 'Reversed',
   _ when e.isOpening => 'Opening balance',
+  _ when e.paysOff != null => 'Debt paid off',
   _ when e.isCorrection => 'Balance corrected',
   _ when e.moves => 'Money moved',
   _ when e.refunds != null => 'Refund recorded',

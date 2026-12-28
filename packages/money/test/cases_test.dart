@@ -114,6 +114,20 @@ Plan apply(Plan p, Json step, Day today) => switch (step) {
     today,
     n,
   ),
+  {'loan': final String id, 'amount': final int n, 'times': final int times} =>
+    p.addLoan(
+      id,
+      id,
+      today,
+      first: Day.parse(step['first'] as String),
+      amount: n,
+      times: times,
+      finalAmount: step['last'] as int?,
+    ),
+  {'payOff': final String loan, 'id': final String id, 'amount': final int n} =>
+    p.payOff(id, today, 'debt:$loan', n),
+  {'fee': final String loan, 'id': final String id, 'amount': final int n} =>
+    p.addFee(id, today, 'debt:$loan', n),
   _ => throw FormatException('Unknown step', step),
 };
 
@@ -215,6 +229,12 @@ Json answer(Json c, Plan p, Day today) {
                   ['${d.day}', d.opening, d.lowest, d.closing],
               ],
       });
+    case 'loans':
+      facts.addAll({
+        'owed': loans(p).fold<int>(0, (n, l) => n + l.owed),
+        'months': [for (final m in loanMonths(p, today)) m.due],
+        'free': debtFree(p, today)?.toString(),
+      });
     case 'income':
       final i = incomeOf(p, today, Day.parse(c['month'] as String));
       facts.addAll({
@@ -294,7 +314,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 11));
+  test('case files are found', () => expect(files.length, 12));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

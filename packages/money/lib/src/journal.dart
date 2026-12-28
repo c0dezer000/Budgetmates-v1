@@ -88,6 +88,16 @@ final class Entry {
   static String opening(String account) => '$_open$account';
   bool get isOpening => id.startsWith(_open);
 
+  static const _off = 'payoff:';
+
+  /// The ID of the entry that pays off all of [debt].
+  static String payingOff(String debt, String id) => '$_off$debt:$id';
+
+  /// The debt this entry paid off early.
+  String? get paysOff => id.startsWith(_off) && reverses == null
+      ? id.substring(_off.length, id.lastIndexOf(':'))
+      : null;
+
   static const longestNote = 200;
   static String? _clean(String? s) =>
       s == null || s.trim().isEmpty ? null : s.trim();
@@ -122,11 +132,13 @@ final class Entry {
   /// Only moves money between accounts of the person.
   bool get moves =>
       settles == null &&
+      paysOff == null &&
       !isOpening &&
       lines.every((l) => Account.isOwn(l.account));
 
   /// Sets cash right without being income or spending.
-  bool get isCorrection => (isOpening || on('equity') != 0) && reverses == null;
+  bool get isCorrection =>
+      (isOpening || on('equity') != 0) && reverses == null && paysOff == null;
 
   bool sameAs(Entry o) =>
       o.id == id &&

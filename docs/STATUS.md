@@ -35,6 +35,8 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.3 Activity search and correction (T01, T02, T05 in part) | Done, version 0.7.0. Search by name, amount or date, filters by kind and date, entries grouped by day, and a way to correct an entry. Not checked on a phone |
 | 2.4 Planner calendar (P01 in part) | Done, version 0.8.0. Planner switches between the list and a month calendar. Each day shows bills, pay and days below the buffer. Tapping a day shows cash before and after, what is due, what was recorded, and a button to add a bill on that date. Not checked on a phone |
 | 2.5 Bill reminders and app lock (A03, H07 and X09 in part) | Done, version 0.9.0. Both start off and are under Plan settings. Real notifications and the real fingerprint prompt have not been tried on a phone |
+| 2.6 Encrypted backup, restore and full delete | Done, version 0.10.0. Backups are saved and opened through the phone's own file chooser. Tested on the PC with real encrypted files. The file chooser has not been tried on a phone, and no backup has moved between two real phones |
+| 2.7 Receipt photos (T02, C01 to C04 and C10 in part) | Done, version 0.11.0. Photos are added, viewed and deleted from an entry in Activity. The real camera and gallery have not been tried on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -117,6 +119,25 @@ How reminders and the lock work:
 - The database is now version 2. An older app version refuses to open it, and changes nothing.
 - Still to do: the inbox (H07) with unread, snooze and review.
 
+How backup and restore work:
+
+- A backup is one SQLCipher file (PBKDF2-SHA512, 256,000 rounds) opened by a password of at least 10 characters. It is read back and compared before the phone saves it. A forgotten password cannot be recovered.
+- A restore is written to new files first and checked. Only then do they replace the old ones, and an interrupted restore finishes on the next start.
+- Restore is also offered on a new install and when the records cannot be opened. Reminders and app lock keep this phone's settings.
+- Delete removes the records, photos, keys and temporary files. Backups saved elsewhere stay.
+- Keep test data only until a backup has been restored on a real phone.
+
+How receipt photos work:
+
+- Photos are in their own encrypted file, records.db.photos, with the same key. Damage there cannot stop the money records from opening.
+- They are resized to at most 2,000 pixels a side. The app sets no limit on how many. A full phone is reported and the entry is kept.
+- The phone's camera and photo chooser do the work, so the app asks for no camera or storage permission. Copies they leave in the app's cache are deleted after each use and on every start.
+- A corrected entry still shows the photos of the entry it replaced. Photos are not shown while amounts are hidden.
+- If Android closes the app while the camera is open, that photo is lost and must be taken again.
+- With app lock on, coming back from the camera, gallery or file chooser asks to unlock again.
+
+Still to do in Phase 2: accounts, opening balances, transfers and net worth (A05, H03, H04, T04). Income hub (A06, H05). Setup review (A08). Inbox (H07). Categories, notes, a date and a photo while adding an entry (T03). Refunds (T05). Editing a saved bill or pay, and skipping one date (T07). Full settings (R05), audit trail screen (R06), and the closing checks C04, E07, K04, D04, V02, V03 and V07.
+
 ## Design differences that remain
 
 - Field names sit on the field border, not above it as in the picture.
@@ -144,7 +165,7 @@ How reminders and the lock work:
 
 - The phone blocks installs over USB, so the owner installs the app file from the Download folder. The integration test has not run on the phone for the same reason.
 - Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer.
-- A damaged plan now shows Retry and is never overwritten. There is still no way to recover it until backup and restore in Phase 2.
+- A damaged plan now shows Retry and is never overwritten. Since 0.10.0 a backup can be restored from that screen.
 - Release builds are still signed with the debug key. Phase 4 needs a real signing key, kept outside the repository. Never publish a release build before that.
 - The first phone test used ₱14,000 cash and a ₱0 buffer. The 0.3.0 test used the ₱15,000 and ₱1,000 of the plan.
 - The old app was uninstalled before 0.3.0 was installed, so its test plan was lost and the move from the first version could not be tried on the phone.

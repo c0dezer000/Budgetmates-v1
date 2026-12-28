@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:timezone/timezone.dart' as tz;
+
+import 'data/records.dart';
 
 /// A notification the phone shows later.
 typedef Alert = ({DateTime at, String title, String body});
@@ -34,6 +37,7 @@ abstract interface class Phone {
   /// Copies the file the person chooses, or null.
   Future<File?> openFile();
 
+  /// Uses the phone's own camera or gallery, so the app needs no permission.
   Future<List<Uint8List>> pickPhotos({required bool camera});
 }
 
@@ -154,5 +158,33 @@ final class DevicePhone implements Phone {
   }
 
   @override
-  Future<List<Uint8List>> pickPhotos({required bool camera}) async => [];
+  Future<List<Uint8List>> pickPhotos({required bool camera}) async {
+    // Large enough to read small print, and a fraction of the full size.
+    const side = 2000.0, quality = 80;
+    final picker = ImagePicker();
+    try {
+      final one = camera
+          ? await picker.pickImage(
+              source: ImageSource.camera,
+              maxWidth: side,
+              maxHeight: side,
+              imageQuality: quality,
+            )
+          : null;
+      final files = camera
+          ? [?one]
+          : await picker.pickMultiImage(
+              maxWidth: side,
+              maxHeight: side,
+              imageQuality: quality,
+            );
+      return [for (final f in files) await f.readAsBytes()];
+    } on PlatformException catch (e) {
+      throw RecordsProblem(switch (e.code) {
+        'no_available_camera' => 'This phone has no camera app',
+        'camera_access_denied' => 'The camera is off for Budgetmates',
+        _ => 'The photo could not be opened',
+      });
+    }
+  }
 }

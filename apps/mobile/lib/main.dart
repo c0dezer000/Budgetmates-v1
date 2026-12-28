@@ -15,6 +15,7 @@ import 'format.dart';
 import 'forms.dart';
 import 'phone.dart';
 import 'privacy.dart';
+import 'receipts.dart';
 import 'reminders.dart';
 import 'style.dart';
 
@@ -615,21 +616,35 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         else if (!counts)
           'Reversed on ${dateLabel(j['reverse:${e.id}']!.day)}. It no longer counts.',
       ].join('\n'),
-      first: !counts || e.isCorrection
-          ? null
-          : (sheet) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                space,
-                FilledButton(
-                  onPressed: () {
-                    closeSheet(sheet);
-                    correctEntry(e);
-                  },
-                  child: const Text('Correct entry'),
-                ),
-              ],
+      first: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (e.reverses == null)
+            if (hidden) ...[
+              space,
+              note(context, 'Show amounts to see receipt photos.'),
+            ] else
+              Receipts(
+                store: widget.store,
+                phone: widget.phone,
+                entry: e.id,
+                entries: {
+                  for (Entry? x = e; x != null; x = j[x.corrects ?? '']) x.id,
+                },
+                confirm: confirm,
+              ),
+          if (counts && !e.isCorrection) ...[
+            space,
+            FilledButton(
+              onPressed: () {
+                closeSheet(sheet);
+                correctEntry(e);
+              },
+              child: const Text('Correct entry'),
             ),
+          ],
+        ],
+      ),
       button: counts ? 'Reverse entry' : null,
       question: 'Reverse this entry?',
       warning: due == null

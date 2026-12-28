@@ -108,7 +108,7 @@ class _BackupFormState extends State<BackupForm> {
           'Saves your plan, history and photos in one locked file. Keep a copy outside this phone.',
         ),
         space,
-        _password(first, 'New backup password', shown, show),
+        _password(first, 'New password', shown, show),
         space,
         _password(second, 'Type it again', shown, show),
         space,

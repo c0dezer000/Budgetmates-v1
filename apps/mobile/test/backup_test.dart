@@ -207,6 +207,20 @@ void files() {
     expect(await book.photos({'a'}), isEmpty);
   });
 
+  test('only pictures are cleared from the cache', () async {
+    final cache = Directory('${folder.path}/cache/x')
+      ..createSync(recursive: true);
+    for (final n in ['a.jpg', 'x/b.PNG', 'c.heic', 'keep.db', 'jpg.txt']) {
+      File('${cache.parent.path}/$n').writeAsStringSync('x');
+    }
+    await clearPictures(cache.parent);
+    final left = cache.parent.listSync(recursive: true).whereType<File>();
+    expect(left.map((f) => f.uri.pathSegments.last).toSet(), {
+      'keep.db',
+      'jpg.txt',
+    });
+  });
+
   test('photos are encrypted, saved once and removed alone', () async {
     final raw = String.fromCharCodes(
       File('${folder.path}/records.db.photos').readAsBytesSync(),
@@ -263,11 +277,11 @@ void screens() {
     await t.app(store, phone);
     await t.options();
     store.cleared = false;
-    await t.fill('New backup password', 'short');
+    await t.fill('New password', 'short');
     await t.fill('Type it again', 'short');
     await t.go('Save a backup');
     expect(find.textContaining('at least 10'), findsOneWidget);
-    await t.fill('New backup password', password);
+    await t.fill('New password', password);
     await t.fill('Type it again', '$password!');
     await t.go('Save a backup');
     expect(find.textContaining('do not match'), findsOneWidget);
@@ -285,7 +299,7 @@ void screens() {
     await t.app(store, FakePhone()..saves = false);
     await t.options();
     store.cleared = false;
-    await t.fill('New backup password', password);
+    await t.fill('New password', password);
     await t.fill('Type it again', password);
     await t.go('Save a backup');
     expect(find.textContaining('No backup was saved'), findsOneWidget);

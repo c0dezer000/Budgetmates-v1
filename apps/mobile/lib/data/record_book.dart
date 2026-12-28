@@ -316,6 +316,22 @@ final class DeviceRecords implements RecordStore {
   ) async => (await _ready()).stage(from, password, keep);
   @override
   Future<void> useStaged() async => (await _ready()).useStaged();
+
+  /// Also deletes the unprotected copies the camera and gallery leave.
   @override
-  Future<void> clearTemp() async => (await _ready()).clearTemp();
+  Future<void> clearTemp() async {
+    await (await _ready()).clearTemp();
+    await clearPictures(await getTemporaryDirectory());
+  }
+}
+
+/// Deletes every picture in the app's own cache [folder], and nothing else.
+Future<void> clearPictures(Directory folder) async {
+  final picture = RegExp(
+    r'\.(jpe?g|png|webp|gif|bmp|hei[cf])$',
+    caseSensitive: false,
+  );
+  await for (final f in folder.list(recursive: true, followLinks: false)) {
+    if (f is File && picture.hasMatch(f.path)) await f.delete();
+  }
 }

@@ -117,7 +117,16 @@ class FakePhone implements Phone {
   @override
   Future<File?> openFile() async => opens;
   @override
-  Future<List<Uint8List>> pickPhotos({required bool camera}) async => picks;
+  Future<List<Uint8List>> pickPhotos({required bool camera}) async {
+    if (camera && noCamera) {
+      throw const RecordsProblem('This phone has no camera app');
+    }
+    cameras.add(camera);
+    return picks;
+  }
+
+  bool noCamera = false;
+  final cameras = <bool>[];
   @override
   Future<void> hidePreview(bool hide) async => previewHidden = hide;
 }

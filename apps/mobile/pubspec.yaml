@@ -1,7 +1,7 @@
 name: budgetmates
 description: A Philippine money planner that shows what is safe to spend until payday.
 publish_to: none
-version: 0.10.0+11
+version: 0.11.0+12
 
 environment:
   sdk: ^3.14.0
@@ -14,6 +14,7 @@ dependencies:
     sdk: flutter
   flutter_local_notifications: ^23.2.0
   flutter_secure_storage: ^11.2.0
+  image_picker: ^1.2.4
   local_auth: ^3.0.4
   material_ui: ^1.1.0
   meta: ^1.18.0

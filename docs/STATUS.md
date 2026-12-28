@@ -13,7 +13,7 @@ Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owne
 | 0.5 Packages and lockfiles | Done. Prisma removed, ESLint 10, secure storage 11.2, material_ui, both lockfiles |
 | 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean, 8 of 8 app tests pass |
 | 0.7 CI file | Written on `phase0/07-ci`. Its steps catch deliberate mistakes locally. Not proven on GitHub until pushed |
-| 0.8 Run on the owner's phone | Partly done on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. Not yet tried on the phone: ₱350 expense and reversal, ₱4,000 purchase, light mode |
+| 0.8 Run on the owner's phone | Main check passed on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. The owner saw ₱2,450 after a ₱350 expense. Not confirmed on the phone, skipped by the owner: the reversal in Activity, the ₱4,000 purchase, light mode. The reversal and purchase pass in the automated tests. Repeat all three on the phone in Phase 1 |
 
 First test run: 7 of 8 failed. Six found a real bug, where Save used the amount from the last drawn frame instead of the one in the box. That is fixed. One used a wide test window that hid the welcome button, so the test now uses a phone size.
 

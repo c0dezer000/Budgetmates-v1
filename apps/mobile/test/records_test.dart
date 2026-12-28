@@ -1,20 +1,30 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Size;
 
-import 'package:budgetmates/budget.dart';
 import 'package:budgetmates/data/first_version.dart';
 import 'package:budgetmates/data/record_book.dart';
 import 'package:budgetmates/data/records.dart';
+import 'package:budgetmates/format.dart' as format;
+import 'package:budgetmates/main.dart';
 import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Icons, TextField, UniqueKey;
 import 'package:sqlite3/sqlite3.dart';
+
+import 'helpers.dart';
 
 class FakeSecrets implements Secrets {
   final Map<String, String> values = {};
+  bool full = false;
   @override
   Future<String?> read(String key) async => values[key];
   @override
-  Future<void> write(String key, String value) async => values[key] = value;
+  Future<void> write(String key, String value) async {
+    if (full) throw StateError('storage');
+    values[key] = value;
+  }
+
   @override
   Future<void> delete(String key) async => values.remove(key);
 }
@@ -66,27 +76,22 @@ Records sample() => Records(
 );
 
 /// Every kind of record the first version could hold.
-Budget firstVersion() {
-  DateTime d(int day) => DateTime(2027, 1, day);
-  var b = Budget('Test', 1500000, 100000, d(15), [
-    Item(Kind.bill, 'Rent', 600000, d(5)),
-    Item(Kind.bill, 'Monitor', 220000, d(10)),
-    Item(Kind.bill, 'Old bill', 90000, d(11)),
-    Item(Kind.goal, 'Laptop', 4500000, d(30)),
-    Item(Kind.goal, 'Dropped', 100, d(30)),
-    Item(Kind.income, 'Gift', 5000, d(1)),
-    Item(Kind.expense, 'Lunch', 35000, d(2)),
-  ]);
-  b = b.reverse(b.items[6]).reverse(b.items[4]);
-  // Paid, undone and paid again.
-  b = b.settle(b.items[0], d(2));
-  b = b.reverse(b.items.last);
-  b = b.settle(b.items[0], d(3));
-  // Paid, undone, then removed.
-  b = b.settle(b.items[2], d(2));
-  b = b.reverse(b.items.last);
-  return b.reverse(b.items[2]);
-}
+final firstVersion = firstPlan(
+  items: [
+    item('bill', 'Rent', 600000, '2027-01-05'),
+    item('bill', 'Monitor', 220000, '2027-01-10'),
+    item('bill', 'Old bill', 90000, '2027-01-11', voided: true),
+    item('goal', 'Laptop', 4500000, '2027-01-30'),
+    item('goal', 'Dropped', 100, '2027-01-30', voided: true),
+    item('income', 'Gift', 5000, '2027-01-01'),
+    item('expense', 'Lunch', 35000, '2027-01-02', voided: true),
+    // Paid, undone and paid again.
+    item('expense', 'Rent', 600000, '2027-01-02', voided: true, bill: 0),
+    item('expense', 'Rent', 600000, '2027-01-03', bill: 0),
+    // Paid, undone, then removed.
+    item('expense', 'Old bill', 90000, '2027-01-02', voided: true, bill: 2),
+  ],
+);
 
 void main() {
   late Directory folder;
@@ -211,30 +216,36 @@ void main() {
 
   group('moving the first version', () {
     test('every record and total is kept', () {
-      final old = firstVersion(), r = fromFirstVersion(old.encode());
-      expect(r.plan.cash, old.cash);
-      expect(availableUntilPayday(r.plan, today).amount, old.room);
+      final r = fromFirstVersion(firstVersion);
+      expect(r.plan.cash, 905000);
+      expect(availableUntilPayday(r.plan, today).amount, 585000);
       expect(r.plan.left(r.plan.occurrence('v1-0@2027-01-05')!), 0);
       expect(r.plan.left(r.plan.occurrence('v1-1@2027-01-10')!), 220000);
       expect(r.plan.occurrence('v1-2@2027-01-11'), isNull);
       expect(r.plan.schedules.map((s) => s.name), contains('Old bill'));
       expect([for (final g in r.goals) g.removed], [false, true]);
-      expect(r.original, old.encode());
+      expect(r.original, firstVersion);
+      expect(r.plan.journal.entries.length, 8);
     });
     test('the plan from the owner\'s phone test', () {
-      final old = Budget('Zero', 0, 0, DateTime(2027, 1, 15), [
-        Item(Kind.income, 'Test', 1400000, DateTime(2026, 12, 28)),
-        Item(Kind.bill, 'Rent', 600000, DateTime(2026, 12, 31)),
-        Item(Kind.bill, 'Monitor', 220000, DateTime(2027, 1, 5)),
-        Item(Kind.bill, 'Essentials', 300000, DateTime(2027, 1, 7)),
-      ]);
-      final r = fromFirstVersion(old.encode());
+      final r = fromFirstVersion(
+        firstPlan(
+          opening: 0,
+          buffer: 0,
+          items: [
+            item('income', 'Test', 1400000, '2026-12-28'),
+            item('bill', 'Rent', 600000, '2026-12-31'),
+            item('bill', 'Monitor', 220000, '2027-01-05'),
+            item('bill', 'Essentials', 300000, '2027-01-07'),
+          ],
+        ),
+      );
       expect(availableUntilPayday(r.plan, Day(2026, 12, 28)).amount, 280000);
     });
     test(
       'moves once, confirms, and clears the old copy on a later start',
       () async {
-        final raw = firstVersion().encode();
+        final raw = firstVersion;
         secrets.values[RecordBook.firstVersionName] = raw;
         var book = RecordBook(file, secrets);
         final moved = (await book.load())!;
@@ -253,11 +264,11 @@ void main() {
       },
     );
     test('stopped before the save, it starts again', () async {
-      secrets.values[RecordBook.firstVersionName] = firstVersion().encode();
+      secrets.values[RecordBook.firstVersionName] = firstVersion;
       secrets.values[RecordBook.keyName] = key;
       open().close(); // An empty file is all that was left behind.
       final book = RecordBook(file, secrets);
-      expect((await book.load())!.plan.cash, firstVersion().cash);
+      expect((await book.load())!.plan.cash, 905000);
       book.close();
     });
     test('a damaged old plan is refused and kept', () async {
@@ -269,13 +280,13 @@ void main() {
       book.close();
     });
     test('the stored copy of the old plan cannot be lost', () {
-      final f = open(), r = fromFirstVersion(firstVersion().encode());
+      final f = open(), r = fromFirstVersion(firstVersion);
       f.save(r);
       expect(() => f.save(Records(r.name, r.plan, goals: r.goals)), problem);
       expect(f.read()!.original, r.original);
     });
     test('newer records win over an old copy', () async {
-      secrets.values[RecordBook.firstVersionName] = firstVersion().encode();
+      secrets.values[RecordBook.firstVersionName] = firstVersion;
       var book = RecordBook(file, secrets);
       final moved = (await book.load())!;
       final next = Records(
@@ -312,6 +323,17 @@ void main() {
       await expectLater(RecordBook(file, secrets).load(), problem);
       expect(file.existsSync(), isFalse);
     });
+    test('a save reported as failed was really not saved', () async {
+      final book = RecordBook(file, secrets);
+      await book.load();
+      secrets.full = true;
+      await expectLater(book.save(sample()), throwsA(isA<StateError>()));
+      expect(await book.load(), isNull);
+      secrets.full = false;
+      await book.save(sample());
+      expect((await book.load())!.sameAs(sample()), isTrue);
+      book.close();
+    });
     test('each install gets its own key', () async {
       final other = FakeSecrets();
       final a = RecordBook(file, secrets);
@@ -326,7 +348,7 @@ void main() {
       b.close();
     });
     test('erase leaves nothing behind and the app starts empty', () async {
-      secrets.values[RecordBook.firstVersionName] = firstVersion().encode();
+      secrets.values[RecordBook.firstVersionName] = firstVersion;
       final book = RecordBook(file, secrets);
       await book.load();
       await book.erase();
@@ -335,5 +357,61 @@ void main() {
       expect(await book.load(), isNull);
       book.close();
     });
+  });
+
+  testWidgets('the real app opens an old plan, saves and reopens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final now = format.today();
+    secrets.values[RecordBook.firstVersionName] = firstPlan(
+      opening: 0,
+      buffer: 0,
+      payday: '${now + 18}',
+      items: [
+        item('income', 'Test', 1400000, '$now'),
+        item('bill', 'Rent', 600000, '${now + 3}'),
+        item('bill', 'Monitor', 220000, '${now + 8}'),
+        item('bill', 'Essentials', 300000, '${now + 10}'),
+      ],
+    );
+    // Real files need real time.
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Future<RecordBook> start() async {
+      final book = RecordBook(file, secrets);
+      await tester.pumpWidget(Budgetmates(key: UniqueKey(), store: book));
+      await settle();
+      return book;
+    }
+
+    var book = await start();
+    expect(find.text('₱2,800'), findsOneWidget);
+    await tester.tap(find.text('Expense'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Lunch');
+    await tester.enterText(find.byType(TextField).last, '350');
+    await tester.tap(find.text('Save expense'));
+    await settle();
+    expect(find.text('₱2,450'), findsOneWidget);
+    book.close();
+
+    book = await start();
+    expect(find.text('₱2,450'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.swap_vert));
+    await tester.pumpAndSettle();
+    expect(find.text('Lunch'), findsOneWidget);
+    book.close();
+    expect(secrets.values.containsKey(RecordBook.firstVersionName), isFalse);
   });
 }

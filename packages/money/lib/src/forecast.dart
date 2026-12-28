@@ -1,5 +1,6 @@
 import 'day.dart';
 import 'plan.dart';
+import 'purchase.dart';
 import 'schedule.dart';
 
 /// A dated cash movement that has not happened yet.
@@ -175,6 +176,11 @@ final class Available {
   Forecast? get window => missing.isEmpty ? _window : null;
   int? get _room => window == null ? null : window!.lowest - window!.buffer;
 
+  /// Everything due in the window.
+  int? get due => window?.events
+      .where((e) => e.amount < 0)
+      .fold<int>(0, (n, e) => n - e.amount);
+
   int? get amount => _room == null ? null : (_room! < 0 ? 0 : _room);
   int? get bufferGap => _room == null ? null : (_room! < 0 ? -_room! : 0);
   int? get cashShort =>
@@ -182,7 +188,10 @@ final class Available {
 }
 
 /// Bills due on payday count, because they come before that day's pay.
-Available availableUntilPayday(Plan plan, Day today) {
+///
+/// Pass [trying] to see the same window with a purchase in it. Costs after
+/// payday are not in this window. Use [checkPurchase] for those.
+Available availableUntilPayday(Plan plan, Day today, {Purchase? trying}) {
   Day? payday;
   for (final s in plan.schedules) {
     if (s.flow != Flow.income || !s.reliable) continue;
@@ -194,7 +203,9 @@ Available availableUntilPayday(Plan plan, Day today) {
     }
   }
   final entered = plan.nextPayday;
-  if (entered != null && entered >= today) {
+  // A date without an amount cannot be marked as received, so it runs out on
+  // the day itself and a new one is needed.
+  if (entered != null && entered > today) {
     if (payday == null || entered < payday) payday = entered;
   }
   final missing = [...missingFor(plan), if (payday == null) 'next payday'];
@@ -208,8 +219,30 @@ Available availableUntilPayday(Plan plan, Day today) {
       end: payday,
       opening: all.opening,
       buffer: all.buffer,
-      events: all.events.where((e) => e.amount < 0 || e.day < payday!),
+      events: [
+        ...all.events.where((e) => e.amount < 0 || e.day < payday!),
+        ...?trying?.eventsThrough(payday),
+      ]..sort(CashEvent.order),
       missedPay: all.missedPay,
     ),
   );
+}
+
+/// What to show as unpaid: everything overdue, and the next one of each
+/// schedule, in date order.
+List<CashEvent> nextDue(Plan plan, Day today) {
+  final due = <CashEvent>[], far = today.addMonths(24);
+  for (final s in plan.schedules.where((s) => s.flow != Flow.income)) {
+    for (final o in s.through(s.first > far ? s.first : far)) {
+      final left = plan.left(o);
+      if (left == 0) continue;
+      final late = o.day < today;
+      due.add(CashEvent(o.id, s.name, late ? today : o.day, o.day, -left));
+      if (!late) break;
+    }
+  }
+  return due..sort((a, b) {
+    final byDue = a.due.compareTo(b.due);
+    return byDue != 0 ? byDue : CashEvent.order(a, b);
+  });
 }

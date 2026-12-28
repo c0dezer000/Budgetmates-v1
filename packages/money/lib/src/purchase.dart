@@ -97,7 +97,8 @@ final class Purchase {
         2,
   );
 
-  Iterable<CashEvent> _events(Day end) sync* {
+  /// Every payment for it from the purchase day through [end].
+  Iterable<CashEvent> eventsThrough(Day end) sync* {
     final now = (installments == null ? price : down) + fees;
     if (now > 0 && day <= end) {
       yield CashEvent('quote', 'This purchase', day, day, -now);
@@ -163,7 +164,7 @@ Forecast _with(Forecast base, Purchase p, Day end) => Forecast.of(
   end: end,
   opening: base.opening,
   buffer: base.buffer,
-  events: [...base.events.where((e) => e.day <= end), ...p._events(end)]
+  events: [...base.events.where((e) => e.day <= end), ...p.eventsThrough(end)]
     ..sort(CashEvent.order),
   missedPay: base.missedPay,
 );

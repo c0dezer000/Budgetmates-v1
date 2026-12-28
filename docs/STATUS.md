@@ -23,11 +23,11 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 
 | Task | State |
 |---|---|
-| 1.1 Money engine | Done in `packages/money`. The app does not use it yet |
-| 1.2 Encrypted database and safe move of the v1 plan | Done in `apps/mobile/lib/data`. The app does not use it yet, and it has not run on a phone |
-| 1.3 Connect the app to the engine and database | Next. Screens stop using the rules in budget.dart, which then only reads old plans. Delete plan must call `RecordBook.erase`. Damaged records need a clear message, not only Retry |
-| 1.4 Repeating pay and bills, part payments and cash correction on screen | After 1.3 |
-| 1.5 Repeat the skipped phone checks | After 1.4 |
+| 1.1 Money engine | Done in `packages/money` |
+| 1.2 Encrypted database and safe move of the v1 plan | Done in `apps/mobile/lib/data`. Not yet run on a phone |
+| 1.3 Connect the app to the engine and database | Done, version 0.2.0. Every screen uses the engine and the encrypted records. budget.dart is now data/old_plan.dart and only reads old plans. vault.dart is gone. Tested on the PC with real files, not on a phone |
+| 1.4 Repeating pay and bills, part payments and cash correction on screen | Next. Until then the purchase check on screen still stops at payday |
+| 1.5 Repeat the skipped phone checks | After 1.4. Also check that the old plan on the phone moves and still shows its amount |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -40,6 +40,14 @@ How records are kept:
 - The v1 plan is checked against its old totals, saved, then read back. The old copy leaves secure storage only on a later start. Its full text stays in the database.
 - v1 never stored when an entry was undone, so moved undo entries use the original day.
 - v1 has a payday but no pay amount. Until payday still works, and purchase checks past payday name the missing pay amount.
+
+What changed on screen in 1.3:
+
+- Bills due on payday now lower the amount.
+- An undo is its own line in Activity. The first entry stays, crossed out.
+- Removing a bill keeps its record in the database, but no screen shows removed bills yet.
+- On payday itself, Home asks for the next payday, because no pay amount was entered.
+- Damaged records show the reason and Retry. Nothing is overwritten.
 
 Rules to know:
 
@@ -78,13 +86,12 @@ Seen in drawn screens and on the phone:
 ## Notes for the next tasks
 
 - The phone blocks installs over USB, so the owner installs the app file from the Download folder. The integration test has not run on the phone for the same reason.
-- Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer. Phase 1 must keep them apart in the new money rules.
+- Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer.
 - A damaged plan now shows Retry and is never overwritten. There is still no way to recover it until backup and restore in Phase 2.
 - Release builds are still signed with the debug key. Phase 4 needs a real signing key, kept outside the repository. Never publish a release build before that.
 - The phone test used ₱14,000 cash and a ₱0 buffer, not ₱15,000 and ₱1,000. Both give ₱2,800.
-- Change the due-on-payday rule in Phase 1 with a test first. The current app test expects such bills to be excluded.
 - White cards on Activity, Planner and Goals come at the start of Phase 2.
-- An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. It was a throwaway script, so Phase 1 still needs the shared JSON cases.
+- An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. The same answers are now shared JSON cases in `packages/money/cases`.
 
 ## Open problems
 

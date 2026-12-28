@@ -1,16 +1,18 @@
 import 'dart:async';
 
+import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'budget.dart';
+import 'data/record_book.dart';
+import 'data/records.dart';
+import 'format.dart';
 import 'forms.dart';
 import 'style.dart';
-import 'vault.dart';
 
-void main() => runApp(Budgetmates(store: DeviceStore()));
+void main() => runApp(Budgetmates(store: DeviceRecords()));
 
 class Budgetmates extends StatelessWidget {
-  final PlanStore store;
+  final RecordStore store;
   const Budgetmates({required this.store, super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -23,18 +25,23 @@ class Budgetmates extends StatelessWidget {
 }
 
 class Payday extends StatefulWidget {
-  final PlanStore store;
+  final RecordStore store;
   const Payday({required this.store, super.key});
   @override
   State<Payday> createState() => _PaydayState();
 }
 
 class _PaydayState extends State<Payday> with WidgetsBindingObserver {
-  Budget? plan;
-  Budget get b => plan!;
+  Records? records;
+  Records get r => records!;
+  Plan get plan => r.plan;
+  Available get now => availableUntilPayday(plan, clock);
+
+  /// Why the records could not be opened.
+  String? problem;
   bool loading = true, failed = false, saving = false, hidden = false;
   int tab = 0;
-  DateTime clock = today();
+  Day clock = today();
   late final Timer timer;
   static const names = ['Home', 'Activity', 'Planner', 'Goals', 'Assistant'];
   @override
@@ -65,23 +72,28 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     setState(() {
       loading = true;
       failed = false;
+      problem = null;
     });
     try {
-      plan = await widget.store.load();
-    } catch (_) {
+      records = await widget.store.load();
+    } catch (e) {
       failed = true;
+      problem = e is RecordsProblem ? e.message : null;
     }
     if (mounted) setState(() => loading = false);
   }
 
-  Future<bool> save(Budget? next) async {
+  Future<bool> save(Records next) => change(next);
+
+  /// Null deletes everything.
+  Future<bool> change(Records? next) async {
     if (saving) return false;
     saving = true;
     try {
-      await widget.store.write(next);
+      await (next == null ? widget.store.erase() : widget.store.save(next));
       if (mounted) {
         setState(() {
-          plan = next;
+          records = next;
           if (next == null) {
             tab = 0;
             hidden = false;
@@ -103,7 +115,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     }
   }
 
-  String money(int n) => hidden ? '••••' : peso(n);
+  String money(int n) => hidden ? '••••' : formatPesos(n);
   void go(int i) => setState(() => tab = i);
   void sheet(Widget child) => showModalBottomSheet<void>(
     context: context,
@@ -122,7 +134,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       ),
     ),
   );
-  void enter(Kind? kind) {
+  void enter(Adding? kind) {
     if (hidden && kind == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -131,7 +143,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       );
       return;
     }
-    sheet(EntryForm(b, kind, save));
+    sheet(EntryForm(r, kind, save));
   }
 
   void settings() {
@@ -141,39 +153,47 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       );
       return;
     }
-    sheet(Setup(save, current: b));
+    sheet(Setup(save, current: r));
   }
 
-  void explain() => sheet(
-    ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.all(22),
-      children: [
-        heading('Until payday'),
-        space,
-        line('Cash today', money(b.cash)),
-        line('Bills before payday', money(-b.reserved)),
-        line('Protected buffer', money(-b.buffer)),
-        const Divider(),
-        if (b.lowest < 0) line('Cash short', money(-b.lowest)),
-        if (b.room >= 0 || b.buffer > 0)
-          line(b.room < 0 ? 'Buffer gap' : 'Available', money(b.room.abs())),
-        space,
-        note(
-          context,
-          'Only entered bills before ${dateLabel(b.payday)} count. Bills on payday and future income are excluded. An unlisted cost reduces this amount when recorded.',
-        ),
-        space,
-        FilledButton(
-          onPressed: () {
-            Navigator.pop(context);
-            go(2);
-          },
-          child: const Text('Review bills'),
-        ),
-      ],
-    ),
-  );
+  void explain() {
+    final a = now;
+    if (a.window == null) return settings();
+    final gap = a.bufferGap!, short = a.cashShort!;
+    sheet(
+      ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(22),
+        children: [
+          heading('Until payday'),
+          space,
+          line('Cash today', money(plan.cash!)),
+          line('Bills until payday', money(-a.due!)),
+          line('Protected buffer', money(-plan.buffer!)),
+          const Divider(),
+          if (short > 0) line('Cash short', money(short)),
+          if (gap == 0)
+            line('Available', money(a.amount!))
+          else if (plan.buffer! > 0)
+            line('Buffer gap', money(gap)),
+          space,
+          note(
+            context,
+            'Only entered bills through ${dateLabel(a.payday!)} count. Bills due on payday come before your pay. Future income is excluded. An unlisted cost reduces this amount when recorded.',
+          ),
+          space,
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(context);
+              go(2);
+            },
+            child: const Text('Review bills'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool> confirm(String title, String message, String button) async =>
       await showDialog<bool>(
         context: context,
@@ -199,11 +219,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       'This erases the local plan, activity, bills and goals. There is no cloud copy.',
       'Delete plan',
     )) {
-      await save(null);
+      await change(null);
     }
   }
 
-  Widget empty(IconData icon, String title, String help, Kind k) =>
+  Widget empty(IconData icon, String title, String help, Adding k) =>
       panel(context, [
         Padding(
           padding: const EdgeInsets.all(18),
@@ -225,119 +245,180 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           ),
         ),
       ]);
-  Widget tile(Item item) {
-    final bill = item.kind == Kind.bill,
-        goal = item.kind == Kind.goal,
-        income = item.kind == Kind.income;
-    final state = item.voided
-        ? 'Reversed'
-        : bill
-        ? (item.day.isBefore(clock) ? 'Overdue' : 'Due')
-        : goal
-        ? 'Target'
-        : income
-        ? 'Received'
-        : 'Spent';
-    return InkWell(
-      onTap: item.voided ? null : () => details(item),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Row(
-          children: [
-            badge(
-              bill
-                  ? Icons.receipt_long_outlined
-                  : goal
-                  ? Icons.flag_outlined
-                  : income
-                  ? Icons.south_west
-                  : Icons.north_east,
-              color: goal
-                  ? 2
-                  : bill
-                  ? 3
-                  : income
-                  ? 0
-                  : 1,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  note(context, '$state · ${dateLabel(item.day)}'),
-                  Text(
-                    money(item.amount),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      decoration: item.voided
-                          ? TextDecoration.lineThrough
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (!item.voided) const Icon(Icons.chevron_right),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void details(Item i) {
-    final bill = i.kind == Kind.bill, goal = i.kind == Kind.goal;
-    sheet(
-      ListView(
-        padding: const EdgeInsets.all(20),
-        shrinkWrap: true,
+  Widget tile(
+    IconData icon,
+    int color,
+    String title,
+    String detail,
+    int amount, {
+    bool crossed = false,
+    VoidCallback? onTap,
+  }) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.all(15),
+      child: Row(
         children: [
-          heading(i.title),
-          space,
-          heading(money(i.amount), size: 30),
-          note(context, dateLabel(i.day)),
-          space,
-          if (goal) note(context, 'Target only · no money reserved.'),
-          if (bill)
-            FilledButton(
-              onPressed: () async {
-                if (await save(b.settle(i, today())) && mounted) {
-                  Navigator.pop(context);
-                }
-              },
-              child: const Text('Record full payment today'),
+          badge(icon, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                note(context, detail),
+                Text(
+                  money(amount),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    decoration: crossed ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ],
             ),
-          TextButton(
-            onPressed: () async {
-              final before = b;
-              if (await confirm(
-                    bill || goal ? 'Remove this item?' : 'Reverse this entry?',
-                    i.billIndex != null
-                        ? 'Cash and the original unpaid bill will be restored.'
-                        : 'Your totals will update. No funds will move.',
-                    'Confirm',
-                  ) &&
-                  mounted &&
-                  identical(plan, before)) {
-                if (await save(b.reverse(i)) && mounted) Navigator.pop(context);
-              }
-            },
-            child: Text(bill || goal ? 'Remove' : 'Reverse entry'),
           ),
+          if (onTap != null) const Icon(Icons.chevron_right),
         ],
       ),
+    ),
+  );
+
+  Widget billTile(CashEvent bill) => tile(
+    Icons.receipt_long_outlined,
+    3,
+    bill.name,
+    '${bill.due < clock ? 'Overdue' : 'Due'} · ${dateLabel(bill.due)}',
+    -bill.amount,
+    onTap: () => billDetails(bill),
+  );
+
+  Widget goalTile(Goal goal) => tile(
+    Icons.flag_outlined,
+    2,
+    goal.name,
+    'Target · ${dateLabel(goal.day)}',
+    goal.target,
+    onTap: () => details(
+      goal.name,
+      goal.target,
+      goal.day,
+      about: 'Target only · no money reserved.',
+      button: 'Remove',
+      question: 'Remove this item?',
+      warning: 'Your totals will update. No funds will move.',
+      next: () => r.copy(
+        goals: [for (final g in r.goals) g.id == goal.id ? g.remove() : g],
+      ),
+    ),
+  );
+
+  Widget entryTile(Entry e) {
+    final undo = e.reverses != null, undone = plan.journal.isReversed(e.id);
+    final state = undo
+        ? 'Undo'
+        : undone
+        ? 'Reversed'
+        : e.cash > 0
+        ? 'Received'
+        : 'Spent';
+    return tile(
+      undo
+          ? Icons.undo
+          : e.cash > 0
+          ? Icons.south_west
+          : Icons.north_east,
+      e.cash > 0 ? 0 : 1,
+      e.title,
+      '$state · ${dateLabel(e.day)}',
+      e.cash.abs(),
+      crossed: undone,
+      onTap: undo || undone
+          ? null
+          : () => details(
+              e.title,
+              e.cash.abs(),
+              e.day,
+              button: 'Reverse entry',
+              question: 'Reverse this entry?',
+              warning: e.settles != null
+                  ? 'Cash and the original unpaid bill will be restored.'
+                  : 'Your totals will update. No funds will move.',
+              next: () => r.copy(plan: plan.reverse(e.id, today())),
+            ),
     );
   }
 
+  void billDetails(CashEvent bill) {
+    final payment = newId();
+    details(
+      bill.name,
+      -bill.amount,
+      bill.due,
+      first: FilledButton(
+        onPressed: () async {
+          final paid = r.copy(
+            plan: plan.settle(payment, bill.id, today(), -bill.amount),
+          );
+          if (await save(paid) && mounted) Navigator.pop(context);
+        },
+        child: const Text('Record full payment today'),
+      ),
+      button: 'Remove',
+      question: 'Remove this item?',
+      warning: 'Your totals will update. No funds will move.',
+      next: () {
+        final id = plan.occurrence(bill.id)!.schedule.id;
+        return r.copy(plan: plan.endSchedule(id, bill.due + -1));
+      },
+    );
+  }
+
+  void details(
+    String title,
+    int amount,
+    Day day, {
+    String? about,
+    Widget? first,
+    required String button,
+    required String question,
+    required String warning,
+    required Records Function() next,
+  }) => sheet(
+    ListView(
+      padding: const EdgeInsets.all(20),
+      shrinkWrap: true,
+      children: [
+        heading(title),
+        space,
+        heading(money(amount), size: 30),
+        note(context, dateLabel(day)),
+        space,
+        if (about != null) note(context, about),
+        ?first,
+        TextButton(
+          onPressed: () async {
+            final before = records;
+            if (await confirm(question, warning, 'Confirm') &&
+                mounted &&
+                identical(records, before)) {
+              if (await save(next()) && mounted) Navigator.pop(context);
+            }
+          },
+          child: Text(button),
+        ),
+      ],
+    ),
+  );
+
   Widget hero() {
-    final stale = b.expired(clock);
+    final a = now, stale = a.window == null;
+    final gap = a.bufferGap ?? 0, short = a.cashShort ?? 0;
     return Horizon(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(19, 16, 16, 14),
@@ -352,9 +433,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                     child: Text(
                       stale
                           ? 'Payday reached'
-                          : b.lowest < 0
+                          : short > 0
                           ? 'Cash short'
-                          : b.room < 0
+                          : gap > 0
                           ? 'Buffer gap'
                           : 'Safe to spend',
                     ),
@@ -380,7 +461,13 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                   child: Text(
                     stale
                         ? 'Update plan'
-                        : money(b.lowest < 0 ? -b.lowest : b.room.abs()),
+                        : money(
+                            short > 0
+                                ? short
+                                : gap > 0
+                                ? gap
+                                : a.amount!,
+                          ),
                     style: const TextStyle(
                       fontSize: 42,
                       fontWeight: FontWeight.w800,
@@ -393,7 +480,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               Text(
                 stale
                     ? 'Log income separately'
-                    : 'Before ${dateLabel(b.payday)}',
+                    : 'Before ${dateLabel(a.payday!)}',
               ),
               const SizedBox(height: 26),
               FilledButton.tonal(
@@ -442,25 +529,28 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     onTap: onTap,
   );
   List<Widget> page() {
-    final bills = b.bills, ledger = b.ledger, goals = b.goals;
+    final bills = nextDue(plan, clock);
+    final ledger = plan.journal.entries.reversed;
+    final goals = r.goals.where((g) => !g.removed);
+    final due = now.due;
     switch (tab) {
       case 1:
         return [
           heading('Activity', size: 30),
           space,
-          line('Opening cash', money(b.opening)),
-          line('Current cash', money(b.cash)),
+          line('Opening cash', money(plan.opening!)),
+          line('Current cash', money(plan.cash!)),
           space,
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               FilledButton(
-                onPressed: () => enter(Kind.expense),
+                onPressed: () => enter(Adding.expense),
                 child: const Text('Add expense'),
               ),
               OutlinedButton(
-                onPressed: () => enter(Kind.income),
+                onPressed: () => enter(Adding.income),
                 child: const Text('Add income'),
               ),
             ],
@@ -469,17 +559,17 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           if (ledger.isEmpty)
             note(context, 'Payments and reversals will appear here.')
           else
-            ...ledger.map(tile),
+            ...ledger.map(entryTile),
         ];
       case 2:
         return [
           heading('Planner', size: 30),
           space,
           note(context, 'One-time bills · Manila dates'),
-          line('Before payday', money(b.reserved)),
+          line('Until payday', due == null ? 'Set your payday' : money(due)),
           space,
           FilledButton.icon(
-            onPressed: () => enter(Kind.bill),
+            onPressed: () => enter(Adding.bill),
             icon: const Icon(Icons.add),
             label: const Text('Add bill'),
           ),
@@ -490,7 +580,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               'No bills scheduled. Include every obligation before relying on your limit.',
             )
           else
-            ...bills.map(tile),
+            ...bills.map(billTile),
           space,
           action(
             'Check a purchase',
@@ -512,15 +602,15 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               Icons.flag_outlined,
               'What are you saving for?',
               'Give your next purchase a target date.',
-              Kind.goal,
+              Adding.goal,
             )
           else ...[
             FilledButton(
-              onPressed: () => enter(Kind.goal),
+              onPressed: () => enter(Adding.goal),
               child: const Text('New goal'),
             ),
             space,
-            ...goals.map(tile),
+            ...goals.map(goalTile),
           ],
         ];
       case 4:
@@ -530,11 +620,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           note(context, 'Answers from this plan · calculated on your device'),
           space,
           panel(context, [
-            action(
-              'How much can I spend?',
-              Icons.wallet_outlined,
-              b.expired(clock) ? settings : explain,
-            ),
+            action('How much can I spend?', Icons.wallet_outlined, explain),
             action(
               'Can I afford a purchase?',
               Icons.shopping_bag_outlined,
@@ -545,7 +631,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         ];
       default:
         return [
-          heading('Hello, ${b.name}', size: 26),
+          heading('Hello, ${r.name}', size: 26),
           note(context, 'Personal  ·  ${dateLabel(clock)}'),
           space,
           hero(),
@@ -558,14 +644,19 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                   'Expense',
                   Icons.north_east,
                   1,
-                  () => enter(Kind.expense),
+                  () => enter(Adding.expense),
                 ),
-                quick('Income', Icons.south_west, 0, () => enter(Kind.income)),
+                quick(
+                  'Income',
+                  Icons.south_west,
+                  0,
+                  () => enter(Adding.income),
+                ),
                 quick(
                   'Add bill',
                   Icons.receipt_long_outlined,
                   3,
-                  () => enter(Kind.bill),
+                  () => enter(Adding.bill),
                 ),
                 quick(
                   'Try price',
@@ -588,10 +679,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               Icons.calendar_month_outlined,
               'Add your unpaid bills',
               'Your spending limit excludes any costs you haven’t entered.',
-              Kind.bill,
+              Adding.bill,
             )
           else
-            panel(context, bills.take(3).map(tile).toList()),
+            panel(context, bills.take(3).map(billTile).toList()),
           space,
           heading('Cash overview', size: 20),
           space,
@@ -600,9 +691,12 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  line('Cash today', money(b.cash)),
-                  line('Reserved for bills', money(b.reserved)),
-                  line('Buffer', money(b.buffer)),
+                  line('Cash today', money(plan.cash!)),
+                  line(
+                    'Reserved for bills',
+                    due == null ? 'Set your payday' : money(due),
+                  ),
+                  line('Buffer', money(plan.buffer!)),
                 ],
               ),
             ),
@@ -615,7 +709,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final active = plan != null;
+    final active = records != null;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -625,9 +719,22 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                 ? const Center(child: CircularProgressIndicator())
                 : failed
                 ? Center(
-                    child: FilledButton(
-                      onPressed: load,
-                      child: const Text('Could not open plan · Retry'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(22),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${problem == null ? '' : '$problem. '}Nothing was changed or deleted.',
+                            textAlign: TextAlign.center,
+                          ),
+                          space,
+                          FilledButton(
+                            onPressed: load,
+                            child: const Text('Could not open plan · Retry'),
+                          ),
+                        ],
+                      ),
                     ),
                   )
                 : !active

@@ -60,6 +60,32 @@ final class Plan {
       ? this
       : Plan._(opening, buffer, nextPayday, schedules, j);
 
+  /// Changes the buffer and the payday entered without an amount.
+  Plan withSettings({required int buffer, required Day? nextPayday}) =>
+      Plan._(opening, buffer, nextPayday, schedules, journal);
+
+  Plan addSchedule(Schedule s) => Plan._(
+    opening,
+    buffer,
+    nextPayday,
+    List.unmodifiable([...schedules, s]),
+    journal,
+  );
+
+  /// Stops a schedule after [last]. Its record and payments stay.
+  Plan endSchedule(String id, Day last) {
+    if (!_byId.containsKey(id)) throw ArgumentError('No schedule $id');
+    return Plan._(
+      opening,
+      buffer,
+      nextPayday,
+      List.unmodifiable([
+        for (final s in schedules) s.id == id ? s.endingOn(last) : s,
+      ]),
+      journal,
+    );
+  }
+
   /// Null when opening cash was never entered.
   int? get cash => opening == null ? null : opening! + journal.balance('cash');
 

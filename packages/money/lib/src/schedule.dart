@@ -97,6 +97,20 @@ final class Schedule {
     }
   }
 
+  /// The same schedule, never due after [last].
+  Schedule endingOn(Day last) => Schedule(
+    id: id,
+    name: name,
+    flow: flow,
+    amount: amount,
+    first: first,
+    repeat: repeat,
+    times: times,
+    until: last,
+    finalAmount: finalAmount,
+    reliable: reliable,
+  );
+
   /// Every occurrence from the first one through [end], in date order.
   Iterable<Occurrence> through(Day end) sync* {
     var count = 0;

@@ -264,6 +264,39 @@ void main() {
     });
   });
 
+  test('typed amounts and shown amounts', () {
+    expect(parseCentavos('0.08'), 8);
+    expect(parseCentavos(' 15000 '), 1500000);
+    expect(parseCentavos('4.5'), 450);
+    for (final s in ['', '1.001', '-5', '1,000', '1e3', '.5', '12345678901']) {
+      expect(parseCentavos(s), isNull, reason: s);
+    }
+    expect(formatPesos(-121055), '−₱1,210.55');
+    expect(formatPesos(123456700), '₱1,234,567');
+    expect(formatPesos(5), '₱0.05');
+  });
+
+  test('unpaid list shows overdue items and the next of each bill', () {
+    var p = Plan(
+      opening: 9000,
+      buffer: 0,
+      schedules: [
+        bill('net', '2026-12-20', 100, repeat: Repeat.monthly([20])),
+        bill('rent', '2027-01-05', 500, repeat: Repeat.monthly([5])),
+        pay('2027-01-15', 1),
+      ],
+    );
+    List<String> ids() => [for (final e in nextDue(p, today)) e.id];
+    expect(ids(), ['net@2026-12-20', 'rent@2027-01-05', 'net@2027-01-20']);
+    p = p.settle('e', 'rent@2027-01-05', today, 500);
+    expect(ids(), ['net@2026-12-20', 'net@2027-01-20', 'rent@2027-02-05']);
+    p = p.endSchedule('net', today);
+    expect(ids(), ['net@2026-12-20', 'rent@2027-02-05']);
+    expect(p.cash, 8500);
+    expect(() => p.endSchedule('x', today), throwsArgumentError);
+    expect(() => p.addSchedule(p.schedules.first), throwsArgumentError);
+  });
+
   test('a payday many years away is still found', () {
     final p = Plan(opening: 5, buffer: 0, schedules: [pay('2040-01-01', 1)]);
     expect(availableUntilPayday(p, today).payday, d('2040-01-01'));

@@ -1,60 +1,48 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:budgetmates/budget.dart';
+import 'package:budgetmates/data/old_plan.dart';
+import 'package:budgetmates/data/records.dart';
+import 'package:budgetmates/format.dart';
 import 'package:budgetmates/main.dart';
 import 'package:budgetmates/style.dart';
-import 'package:budgetmates/vault.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Holds each write until the test lets it finish or fail.
-class SlowStore implements PlanStore {
-  Budget? value;
-  int writes = 0;
-  Completer<void> gate = Completer<void>();
-  SlowStore(this.value);
+import 'helpers.dart';
+
+/// A phone whose records cannot be opened.
+class BrokenRecords implements RecordStore {
   @override
-  Future<Budget?> load() async => value;
+  Future<Records?> load() async =>
+      throw const RecordsProblem('The records are damaged');
   @override
-  Future<void> write(Budget? next) async {
-    writes++;
-    await gate.future;
-    value = next;
-  }
+  Future<void> save(Records next) async => fail('Must not overwrite');
+  @override
+  Future<void> erase() async => fail('Must not erase');
 }
 
-/// Reads a stored plan the way the device store does.
-class RawStore implements PlanStore {
-  final String raw;
-  RawStore(this.raw);
-  @override
-  Future<Budget?> load() async => Budget.decode(raw);
-  @override
-  Future<void> write(Budget? value) async => fail('Must not overwrite');
-}
+MemoryRecords short({
+  int cash = 1500000,
+  int buffer = 100000,
+  int due = 600000,
+}) => MemoryRecords(
+  records(cash: cash, buffer: buffer, bills: [bill('Rent', due, 3)]),
+);
 
-Budget plan({int cash = 1500000, int buffer = 100000, int bill = 600000}) =>
-    Budget('Test', cash, buffer, today().add(const Duration(days: 13)), [
-      Item(Kind.bill, 'Rent', bill, today().add(const Duration(days: 3))),
-    ]);
+String damaged({
+  int opening = 1500000,
+  int buffer = 100000,
+  int rent = 600000,
+  Map<String, Object?>? extra,
+}) => firstPlan(
+  opening: opening,
+  buffer: buffer,
+  items: [item('bill', 'Rent', rent, '2027-01-05'), ?extra],
+);
+Map<String, Object?> payment(int link, [String kind = 'expense']) =>
+    item(kind, 'Rent', 600000, '2027-01-02', bill: link);
 
-String damaged(void Function(Map<String, dynamic> m, List<dynamic> items) f) {
-  final m = jsonDecode(plan().encode()) as Map<String, dynamic>;
-  f(m, m['items'] as List<dynamic>);
-  return jsonEncode(m);
-}
-
-Map<String, dynamic> payment({Object? link, String kind = 'expense'}) => {
-  'kind': kind,
-  'title': 'Rent',
-  'amount': 600000,
-  'day': today().toIso8601String(),
-  'voided': false,
-  'billIndex': link,
-};
-
-Future<void> open(WidgetTester tester, PlanStore store) async {
+Future<void> open(WidgetTester tester, RecordStore store) async {
   tester.view.physicalSize = const Size(390, 1100);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -77,46 +65,38 @@ Future<void> fillExpense(WidgetTester tester) async {
 void main() {
   group('damaged plan is refused', () {
     final cases = {
-      'payment for a missing bill': damaged((m, i) => i.add(payment(link: 99))),
-      'payment with a negative link': damaged(
-        (m, i) => i.add(payment(link: -1)),
-      ),
-      'payment linked to itself': damaged((m, i) => i.add(payment(link: 1))),
-      'income linked to a bill': damaged(
-        (m, i) => i.add(payment(link: 0, kind: 'income')),
-      ),
-      'negative bill': damaged(
-        (m, i) => (i.first as Map<String, dynamic>)['amount'] = -600000,
-      ),
-      'zero bill': damaged(
-        (m, i) => (i.first as Map<String, dynamic>)['amount'] = 0,
-      ),
-      'negative buffer': damaged((m, i) => m['buffer'] = -1),
-      'negative opening cash': damaged((m, i) => m['opening'] = -1),
+      'payment for a missing bill': damaged(extra: payment(99)),
+      'payment with a negative link': damaged(extra: payment(-1)),
+      'payment linked to itself': damaged(extra: payment(1)),
+      'income linked to a bill': damaged(extra: payment(0, 'income')),
+      'negative bill': damaged(rent: -600000),
+      'zero bill': damaged(rent: 0),
+      'negative buffer': damaged(buffer: -1),
+      'negative opening cash': damaged(opening: -1),
     };
+    test('the undamaged plan opens', () {
+      expect(Budget.decode(damaged(extra: payment(0))).cash, 900000);
+    });
     cases.forEach((name, raw) {
       test(
         name,
         () => expect(() => Budget.decode(raw), throwsA(isFormatException)),
       );
     });
-    test('a paid, reversed and paid again bill still opens', () {
-      var b = plan();
-      b = b.settle(b.bills.first, today());
-      b = b.reverse(b.ledger.first);
-      b = b.settle(b.bills.first, today());
-      expect(Budget.decode(b.encode()).cash, 900000);
-    });
-    testWidgets('shows Retry and never overwrites', (tester) async {
-      await open(tester, RawStore(cases['payment for a missing bill']!));
+    testWidgets('the app says why, offers Retry and never overwrites', (
+      tester,
+    ) async {
+      await open(tester, BrokenRecords());
       expect(tester.takeException(), isNull);
+      expect(find.textContaining('The records are damaged'), findsOneWidget);
       expect(find.text('Could not open plan · Retry'), findsOneWidget);
+      expect(find.text('Set up my budget'), findsNothing);
     });
   });
 
   group('cash shortfall and buffer gap stay separate', () {
     testWidgets('cash runs out', (tester) async {
-      await open(tester, SlowStore(plan(bill: 1700000)));
+      await open(tester, short(due: 1700000));
       expect(find.text('Cash short'), findsOneWidget);
       expect(find.text('₱2,000'), findsOneWidget);
       expect(find.text('Buffer gap'), findsNothing);
@@ -126,19 +106,19 @@ void main() {
       expect(find.text('₱3,000'), findsOneWidget);
     });
     testWidgets('cash runs out with no buffer', (tester) async {
-      await open(tester, SlowStore(plan(bill: 1700000, buffer: 0)));
+      await open(tester, short(due: 1700000, buffer: 0));
       await tester.tap(find.textContaining('See breakdown'));
       await tester.pumpAndSettle();
       expect(find.text('Cash short'), findsNWidgets(2));
       expect(find.text('Buffer gap'), findsNothing);
     });
     testWidgets('only the buffer is touched', (tester) async {
-      await open(tester, SlowStore(plan(bill: 1450000)));
+      await open(tester, short(due: 1450000));
       expect(find.text('Buffer gap'), findsOneWidget);
       expect(find.text('Cash short'), findsNothing);
     });
     testWidgets('purchase with no buffer', (tester) async {
-      await open(tester, SlowStore(plan(buffer: 0)));
+      await open(tester, short(buffer: 0));
       await tester.tap(find.text('Try price'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '10000');
@@ -150,7 +130,7 @@ void main() {
   });
 
   testWidgets('hidden amounts stay hidden in settings', (tester) async {
-    await open(tester, SlowStore(plan()));
+    await open(tester, short());
     await tester.tap(find.byTooltip('Hide amounts'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Plan settings'));
@@ -159,33 +139,99 @@ void main() {
   });
 
   testWidgets('double tap saves once', (tester) async {
-    final store = SlowStore(plan());
+    final store = short()..gate = Completer<void>();
     await open(tester, store);
     await fillExpense(tester);
     await tester.tap(find.text('Save expense'));
     await tester.tap(find.text('Save expense'), warnIfMissed: false);
     await tester.pump();
-    store.gate.complete();
+    store.gate!.complete();
     await tester.pumpAndSettle();
-    expect(store.writes, 1);
-    expect(store.value!.ledger.length, 1);
-    expect(store.value!.cash, 1465000);
+    expect(store.saves, 1);
+    expect(store.value!.plan.journal.entries.length, 1);
+    expect(store.value!.plan.cash, 1465000);
   });
 
   testWidgets('failed save keeps the entry and can be retried', (tester) async {
-    final store = SlowStore(plan());
+    final store = short()..gate = Completer<void>();
     await open(tester, store);
     await fillExpense(tester);
     await tester.tap(find.text('Save expense'));
     await tester.pump();
-    store.gate.completeError(Exception('storage'));
+    store.gate!.completeError(Exception('storage'));
     await tester.pumpAndSettle();
     expect(find.text('Could not save. Please retry.'), findsOneWidget);
     expect(find.text('Lunch'), findsOneWidget);
-    expect(store.value!.ledger, isEmpty);
-    store.gate = Completer<void>()..complete();
+    expect(store.value!.plan.journal.entries, isEmpty);
+    store.gate = null;
     await tester.tap(find.text('Save expense'));
     await tester.pumpAndSettle();
-    expect(store.value!.ledger.length, 1);
+    expect(store.value!.plan.journal.entries.length, 1);
+  });
+
+  testWidgets('pay a bill, undo it, then remove it', (tester) async {
+    final store = short();
+    await open(tester, store);
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Rent'));
+    await tap(find.text('Record full payment today'));
+    expect(store.value!.plan.cash, 900000);
+    expect(find.text('₱8,000'), findsOneWidget);
+    await tap(find.byIcon(Icons.swap_vert));
+    await tap(find.text('Rent'));
+    await tap(find.text('Reverse entry'));
+    expect(find.textContaining('unpaid bill will be restored'), findsOneWidget);
+    await tap(find.text('Confirm'));
+    expect(store.value!.plan.cash, 1500000);
+    await tap(find.byIcon(Icons.calendar_month_outlined));
+    await tap(find.text('Rent'));
+    await tap(find.text('Remove'));
+    await tap(find.text('Confirm'));
+    expect(find.text('Rent'), findsNothing);
+    await tap(find.byIcon(Icons.home_outlined));
+    expect(find.text('₱14,000'), findsOneWidget);
+    expect(store.value!.plan.schedules.length, 1);
+    expect(store.value!.plan.journal.entries.length, 2);
+  });
+
+  testWidgets('a bill due on payday lowers the amount', (tester) async {
+    await open(
+      tester,
+      MemoryRecords(records(bills: [bill('Internet', 120000, 13)])),
+    );
+    expect(find.text('₱12,800'), findsOneWidget);
+  });
+
+  testWidgets('a payday that arrived asks for the next one', (tester) async {
+    final r = records();
+    await open(
+      tester,
+      MemoryRecords(
+        r.copy(plan: r.plan.withSettings(buffer: 100000, nextPayday: today())),
+      ),
+    );
+    expect(find.text('Payday reached'), findsOneWidget);
+    expect(find.text('Set your payday'), findsOneWidget);
+    expect(find.text('₱0'), findsNothing);
+    await tester.tap(find.text('Try price'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update your payday in settings first.'), findsOneWidget);
+  });
+
+  testWidgets('settings keep every record', (tester) async {
+    final store = short();
+    await open(tester, store);
+    await tester.tap(find.byTooltip('Plan settings'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '500.50');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(store.value!.plan.buffer, 50050);
+    expect(store.value!.plan.schedules.length, 1);
+    expect(find.text('₱8,499.50'), findsOneWidget);
   });
 }

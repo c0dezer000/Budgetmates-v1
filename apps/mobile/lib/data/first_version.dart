@@ -1,6 +1,6 @@
 import 'package:budgetmates_money/budgetmates_money.dart';
 
-import '../budget.dart';
+import 'old_plan.dart';
 import 'records.dart';
 
 Day _day(DateTime d) => Day(d.year, d.month, d.day);
@@ -96,6 +96,6 @@ void _compare(Budget old, Plan plan, List<Goal> goals) {
       plan.journal.active.length == entries.where((i) => !i.voided).length &&
       plan.journal.entries.length ==
           entries.length + entries.where((i) => i.voided).length &&
-      goals.where((g) => !g.removed).length == old.goals.length;
+      goals.where((g) => !g.removed).length == old.goals;
   if (!same) throw const RecordsProblem('The old plan could not be moved');
 }

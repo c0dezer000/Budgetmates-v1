@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../vault.dart';
 import 'first_version.dart';
 import 'records.dart';
 
@@ -16,7 +15,13 @@ abstract interface class Secrets {
 }
 
 final class DeviceSecrets implements Secrets {
-  final FlutterSecureStorage storage = DeviceStore().storage;
+  static const storage = FlutterSecureStorage(
+    // A reset would silently erase the key, and the records with it.
+    aOptions: AndroidOptions(resetOnError: false),
+    iOptions: IOSOptions(
+      accessibility: KeychainAccessibility.unlocked_this_device,
+    ),
+  );
   @override
   Future<String?> read(String key) => storage.read(key: key);
   @override
@@ -27,22 +32,18 @@ final class DeviceSecrets implements Secrets {
 }
 
 /// Opens the encrypted records, and moves the first version's plan in once.
-final class RecordBook {
+final class RecordBook implements RecordStore {
   static const keyName = 'budgetmates.records.key';
   static const readyName = 'budgetmates.records.ready';
-  static const firstVersionName = DeviceStore.key;
+  static const firstVersionName = 'budgetmates.personal.v1';
 
   final File file;
   final Secrets secrets;
   RecordFile? _open;
   RecordBook(this.file, this.secrets);
 
-  static Future<RecordBook> onDevice() async {
-    final folder = await getApplicationSupportDirectory();
-    return RecordBook(File('${folder.path}/records.db'), DeviceSecrets());
-  }
-
-  /// Null on a new install. Throws instead of guessing when something is wrong.
+  /// Throws instead of guessing when something is wrong.
+  @override
   Future<Records?> load() async {
     final book = await _opened();
     final saved = book.read();
@@ -68,12 +69,16 @@ final class RecordBook {
     return again;
   }
 
+  @override
   Future<void> save(Records next) async {
-    (await _opened()).save(next);
+    final book = await _opened();
+    // Marked first, so an error here always means that nothing was saved.
     await secrets.write(readyName, '1');
+    book.save(next);
   }
 
   /// Permanently deletes every record on this phone.
+  @override
   Future<void> erase() async {
     // The old plan goes first, so it can never come back.
     await secrets.delete(firstVersionName);
@@ -117,4 +122,23 @@ final class RecordBook {
     await file.parent.create(recursive: true);
     return _open = RecordFile.open(file, key);
   }
+}
+
+/// The records on this phone.
+final class DeviceRecords implements RecordStore {
+  RecordBook? _book;
+  Future<RecordBook> _ready() async {
+    final folder = await getApplicationSupportDirectory();
+    return _book ??= RecordBook(
+      File('${folder.path}/records.db'),
+      DeviceSecrets(),
+    );
+  }
+
+  @override
+  Future<Records?> load() async => (await _ready()).load();
+  @override
+  Future<void> save(Records next) async => (await _ready()).save(next);
+  @override
+  Future<void> erase() async => (await _ready()).erase();
 }

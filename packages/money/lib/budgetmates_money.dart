@@ -4,6 +4,7 @@ library;
 export 'src/day.dart';
 export 'src/forecast.dart';
 export 'src/journal.dart';
+export 'src/money.dart';
 export 'src/plan.dart';
 export 'src/purchase.dart';
 export 'src/savings.dart';

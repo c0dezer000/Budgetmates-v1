@@ -103,7 +103,11 @@ Json answer(Json c, Plan p, Day today) {
   };
   switch (c['ask']) {
     case 'available':
-      final a = availableUntilPayday(p, today);
+      final a = availableUntilPayday(
+        p,
+        today,
+        trying: c['purchase'] == null ? null : purchase(c['purchase'] as Json),
+      );
       facts.addAll({
         'available': a.amount,
         'bufferGap': a.bufferGap,

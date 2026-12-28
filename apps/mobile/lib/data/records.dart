@@ -12,6 +12,7 @@ final class Goal {
   final Day day;
   final bool removed;
   const Goal(this.id, this.name, this.target, this.day, {this.removed = false});
+  Goal remove() => Goal(id, name, target, day, removed: true);
 }
 
 /// Everything one person has saved.
@@ -23,6 +24,14 @@ final class Records {
   /// The untouched text of the first app version's plan, if it was moved.
   final String? original;
   const Records(this.name, this.plan, {this.goals = const [], this.original});
+
+  /// Changes one part and keeps the rest.
+  Records copy({String? name, Plan? plan, List<Goal>? goals}) => Records(
+    name ?? this.name,
+    plan ?? this.plan,
+    goals: goals ?? this.goals,
+    original: original,
+  );
 
   /// The rows to store. Two records are the same when their rows are.
   Map<String, List<List<Object?>>> get rows => {
@@ -67,6 +76,14 @@ final class Records {
   };
 
   bool sameAs(Records other) => '$rows' == '${other.rows}';
+}
+
+/// Where the app keeps its records. Tests use one that stays in memory.
+abstract interface class RecordStore {
+  /// Null on a new install.
+  Future<Records?> load();
+  Future<void> save(Records next);
+  Future<void> erase();
 }
 
 /// The saved records cannot be used. Nothing was changed.

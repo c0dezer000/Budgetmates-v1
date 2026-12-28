@@ -34,6 +34,15 @@
     {"name": "a payday that has passed is missing again", "ask": "available",
      "plan": {"opening": 1500000, "buffer": 0, "nextPayday": "2027-01-01", "schedules": []},
      "expect": {"available": null, "missing": ["next payday"]}},
+    {"name": "a payday without an amount runs out on the day", "ask": "available",
+     "plan": {"opening": 1500000, "buffer": 0, "nextPayday": "2027-01-02", "schedules": []},
+     "expect": {"available": null, "missing": ["next payday"]}},
+    {"name": "trying a price before payday saves nothing", "ask": "available", "purchase": {"day": "2027-01-02", "price": 400000},
+     "plan": {"opening": 1500000, "buffer": 100000, "nextPayday": "2027-01-15", "schedules": [
+       {"id": "rent", "name": "Rent", "flow": "bill", "amount": 600000, "first": "2027-01-05", "repeat": "once"},
+       {"id": "monitor", "name": "Monitor", "flow": "bill", "amount": 220000, "first": "2027-01-10", "repeat": "once"},
+       {"id": "food", "name": "Essentials", "flow": "bill", "amount": 300000, "first": "2027-01-12", "repeat": "once"}]},
+     "expect": {"available": 0, "bufferGap": 120000, "cashShort": 20000, "lowest": -20000, "lowestDay": "2027-01-12", "entries": 0}},
     {"name": "no safe day is said plainly", "ask": "purchase", "purchase": {"day": "2027-01-02", "price": 99900000},
      "plan": {"opening": 1000000, "buffer": 0, "schedules": [{"id": "pay", "name": "Pay", "flow": "income", "amount": 500000, "first": "2027-01-15", "repeat": {"monthly": [15]}}]},
      "expect": {"safeDay": null}}

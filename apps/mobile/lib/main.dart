@@ -10,6 +10,7 @@ import 'activity.dart';
 import 'backup.dart';
 import 'calendar.dart';
 import 'cash.dart';
+import 'checklist.dart';
 import 'data/record_book.dart';
 import 'data/records.dart';
 import 'format.dart';
@@ -20,12 +21,13 @@ import 'phone.dart';
 import 'privacy.dart';
 import 'receipts.dart';
 import 'reminders.dart';
+import 'settings.dart';
 import 'style.dart';
 
 void main() =>
     runApp(Budgetmates(store: DeviceRecords(), phone: DevicePhone()));
 
-class Budgetmates extends StatelessWidget {
+class Budgetmates extends StatefulWidget {
   final RecordStore store;
   final Phone phone;
   const Budgetmates({
@@ -34,19 +36,44 @@ class Budgetmates extends StatelessWidget {
     super.key,
   });
   @override
+  State<Budgetmates> createState() => _BudgetmatesState();
+}
+
+class _BudgetmatesState extends State<Budgetmates> {
+  Look look = Look.system;
+  @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Budgetmates',
     debugShowCheckedModeBanner: false,
     theme: theme(Brightness.light),
     darkTheme: theme(Brightness.dark),
-    home: Payday(store: store, phone: phone),
+    themeMode: switch (look) {
+      Look.system => ThemeMode.system,
+      Look.light => ThemeMode.light,
+      Look.dark => ThemeMode.dark,
+    },
+    home: Payday(
+      store: widget.store,
+      phone: widget.phone,
+      look: (next) {
+        if (next != look) setState(() => look = next);
+      },
+    ),
   );
 }
 
 class Payday extends StatefulWidget {
   final RecordStore store;
   final Phone phone;
-  const Payday({required this.store, this.phone = const NoPhone(), super.key});
+
+  /// Told which look the person chose.
+  final ValueChanged<Look>? look;
+  const Payday({
+    required this.store,
+    this.phone = const NoPhone(),
+    this.look,
+    super.key,
+  });
   @override
   State<Payday> createState() => _PaydayState();
 }
@@ -217,6 +244,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   /// Gives the phone the current reminders and privacy choice.
   void applyChoices() {
     final r = records;
+    widget.look?.call(r?.prefs.look ?? Look.system);
     final next = r == null ? <Alert>[] : alertsFor(r, DateTime.now());
     final hide = r?.prefs.lock ?? false;
     _phoneWork = _phoneWork.then((_) async {
@@ -402,9 +430,42 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
 
   void settings() {
     if (shown('change your plan')) {
-      sheet(Setup(save, current: r, more: phoneOptions, backup: backups));
+      sheet(
+        Setup(
+          save,
+          current: r,
+          more: [
+            ('Setup checklist', checklist),
+            ('Accounts and net worth', accounts),
+            ('Appearance', () => sheet(LookSheet(live, save))),
+            ('Reminders and app lock', phoneOptions),
+            ('Backup and restore', backups),
+            (
+              'History of changes',
+              () => sheet(EditsSheet(widget.store, money)),
+            ),
+            ('Help and privacy', () => sheet(const HelpSheet())),
+          ],
+        ),
+      );
     }
   }
+
+  void checklist() => sheet(
+    ChecklistSheet(
+      live: live,
+      money: money,
+      save: save,
+      open: (s) => switch (s) {
+        SetupStep.pay => enter(Adding.pay),
+        SetupStep.bills => enter(Adding.bill),
+        SetupStep.accounts => accounts(),
+        SetupStep.goal => enter(Adding.goal),
+        SetupStep.reminders => phoneOptions(),
+        SetupStep.backup => backups(),
+      },
+    ),
+  );
 
   void correctCash() =>
       plan.accounts.length > 1 ? accounts() : correctBalance(Account.main);
@@ -1357,6 +1418,17 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             ),
           ]),
           space,
+          if (showsChecklist(r)) ...[
+            tile(
+              Icons.checklist_rounded,
+              0,
+              'Finish your plan',
+              '${stepsDone(r)} of ${SetupStep.values.length} done',
+              null,
+              onTap: checklist,
+            ),
+            const SizedBox(height: 7),
+          ],
           if (arriving.isNotEmpty) ...[
             heading('Has your pay arrived?', size: 21),
             space,

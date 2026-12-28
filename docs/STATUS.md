@@ -41,6 +41,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.9 Category, note, date and photos while adding an entry (T03) | Done, version 0.13.0. Splitting one entry over several categories waits for the budgets in Phase 6. Tested on the PC, not on a phone |
 | 2.10 Accounts, opening balances, transfers and net worth (A05, H03, H04, T04, P05) | Done, version 0.14.0. The main cash account keeps the balance from setup. Tested on the PC, not on a phone |
 | 2.11 Income by month, alerts inbox and refunds (A06, H05, H07, T05) | Done, version 0.15.0. Quiet hours are not needed, because reminders come at one chosen time. Disputes and lender credits are in Phase 6. Tested on the PC, not on a phone |
+| 2.12 Setup checklist, full settings and history of changes (A04, A07, A08, R05, R06) | Done, version 0.16.0. Category rules wait for budgets in Phase 6, and reserve targets for Phase 3. The history starts when this version is installed. Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -149,7 +150,9 @@ How editing bills and pay works:
 - The database is now version 3. Earlier plans and backups upgrade when opened.
 - One older test depended on the calendar date and failed on 29 December. It is fixed. The app tests also pass as if on 2 and 31 January, 28 February and 30 April 2027.
 
-Still to do in Phase 2: accounts, opening balances, transfers and net worth (A05, H03, H04, T04). Income hub (A06, H05). Setup review (A08). Inbox (H07). Categories, notes, a date and a photo while adding an entry (T03). Refunds (T05). Pausing a bill and yearly bills (T07). Full settings (R05), audit trail screen (R06), and the closing checks C04, E07, K04, D04, V02, V03 and V07.
+Still to do in Phase 2: pausing a bill and yearly bills (T07), and the closing checks C04, E07, K04, D04, V02, V03 and V07.
+
+The database is now version 7. Refunds, accounts, alert choices and the history of changes travel in backups. Version 0.16.0 adds one row, "Finish your plan", and a bell to Home. The brief asks for both, but the approved picture does not show them.
 
 ## Design differences that remain
 

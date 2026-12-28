@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'backup.dart';
+import 'edits.dart';
 import 'first_version.dart';
 import 'photos.dart';
 import 'records.dart';
@@ -109,6 +110,9 @@ final class RecordBook implements RecordStore {
     await secrets.write(readyName, '1');
     book.save(next);
   }
+
+  @override
+  Future<List<Edit>> edits(int count) async => (await _opened()).edits(count);
 
   /// Permanently deletes every record on this phone.
   ///
@@ -299,6 +303,8 @@ final class DeviceRecords implements RecordStore {
   Future<void> save(Records next) async => (await _ready()).save(next);
   @override
   Future<void> erase() async => (await _ready()).erase();
+  @override
+  Future<List<Edit>> edits(int count) async => (await _ready()).edits(count);
   @override
   Future<List<String>> photos(Set<String> entries) async =>
       (await _ready()).photos(entries);

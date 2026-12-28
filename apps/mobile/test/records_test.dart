@@ -173,6 +173,9 @@ void main() {
       for (final c in ['remind', 'remind_at', 'app_lock']) {
         old.db.execute('ALTER TABLE settings DROP COLUMN $c');
       }
+      old.db.execute('DROP TABLE edits');
+      old.db.execute('ALTER TABLE settings DROP COLUMN look');
+      old.db.execute('ALTER TABLE settings DROP COLUMN checklist');
       old.db.execute('DROP TABLE accounts');
       old.db.execute('DROP TABLE inbox');
       old.db.execute('ALTER TABLE entries DROP COLUMN refunds');
@@ -191,6 +194,52 @@ void main() {
       expect(again.sameAs(sample()), isTrue);
       expect(again.prefs.remind, isEmpty);
       expect(again.prefs.lock, isFalse);
+    });
+    test('every change is written down once and cannot be edited', () {
+      final base = sample();
+      final file = open()..save(base);
+      expect(file.edits().first.action, 'Plan created');
+      final before = file.edits().length;
+      // Reading an alert, or saving the same again, changes no plan.
+      file
+        ..save(base)
+        ..save(base.copy(inbox: {'x': (read: true, until: null)}));
+      expect(file.edits(), hasLength(before));
+      final next = base.copy(
+        prefs: base.prefs.copy(lock: true),
+        plan: base.plan
+            .withSettings(buffer: 200000, nextPayday: base.plan.nextPayday)
+            .rename('cash', 'Wallet')
+            .spend('new', today, 'Lunch', 35000)
+            .stopAt('loan@${base.plan.schedules[1].first}'),
+      );
+      file.save(next);
+      final added = file.edits().take(file.edits().length - before);
+      expect(
+        [for (final e in added) (e.action, e.subject, e.field)],
+        [
+          ('Settings changed', 'Plan settings', 'Buffer'),
+          ('Settings changed', 'Reminders, lock and backup', 'App lock'),
+          ('Account changed', 'Wallet', 'Name'),
+          ('Bill changed', 'Zebra monitor', 'Stopped from'),
+          ('Expense recorded', 'Lunch', 'Amount'),
+          ('Expense recorded', 'Lunch', 'Date'),
+        ],
+      );
+      final buffer = added.first;
+      expect(
+        (buffer.before, buffer.after, buffer.money),
+        ('100000', '200000', true),
+      );
+      for (final sql in ['DELETE FROM edits', 'UPDATE edits SET after = 1']) {
+        expect(() => file.db.execute(sql), throwsA(isA<SqliteException>()));
+      }
+      // A refused save writes nothing down either.
+      final count = file.edits().length;
+      expect(() => file.save(base), problem);
+      expect(file.edits(), hasLength(count));
+      file.close();
+      expect(open().edits(), hasLength(count));
     });
     test('refunds, gross pay and alert choices come back the same', () {
       final day = Day.parse('2027-01-03'), base = sample();

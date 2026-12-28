@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:budgetmates/data/edits.dart';
 import 'package:budgetmates/data/records.dart';
 import 'package:budgetmates/format.dart';
 import 'package:budgetmates/phone.dart';
@@ -20,9 +21,13 @@ class MemoryRecords implements RecordStore {
   Future<void> save(Records next) async {
     saves++;
     await gate?.future;
+    noted.insertAll(0, editsBetween(value, next, saves));
     value = next;
   }
 
+  final noted = <Edit>[];
+  @override
+  Future<List<Edit>> edits(int count) async => noted.take(count).toList();
   @override
   Future<void> erase() async {
     value = null;

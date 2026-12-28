@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'edits.dart';
+
 /// A savings target. It does not reserve money yet.
 final class Goal {
   final String id;
@@ -14,6 +16,16 @@ final class Goal {
   final bool removed;
   const Goal(this.id, this.name, this.target, this.day, {this.removed = false});
   Goal remove() => Goal(id, name, target, day, removed: true);
+}
+
+/// Light, dark, or the same as the phone.
+enum Look {
+  system('Same as phone'),
+  light('Light'),
+  dark('Dark');
+
+  final String label;
+  const Look(this.label);
 }
 
 /// Choices about reminders and privacy.
@@ -27,22 +39,32 @@ final class Preferences {
 
   /// When a backup was last saved from this phone.
   final Day? backedUp;
+  final Look look;
+
+  /// Whether Home shows what is left to set up.
+  final bool checklist;
   const Preferences({
     this.remind = const {},
     this.remindAt = 540,
     this.lock = false,
     this.backedUp,
+    this.look = Look.system,
+    this.checklist = true,
   });
   Preferences copy({
     Set<int>? remind,
     int? remindAt,
     bool? lock,
     Day? backedUp,
+    Look? look,
+    bool? checklist,
   }) => Preferences(
     remind: remind ?? this.remind,
     remindAt: remindAt ?? this.remindAt,
     lock: lock ?? this.lock,
     backedUp: backedUp ?? this.backedUp,
+    look: look ?? this.look,
+    checklist: checklist ?? this.checklist,
   );
 }
 
@@ -100,6 +122,8 @@ final class Records {
         prefs.remindAt,
         prefs.lock ? 1 : 0,
         prefs.backedUp?.toString(),
+        prefs.look.name,
+        prefs.checklist ? 1 : 0,
       ],
     ],
     'schedules': [
@@ -180,6 +204,9 @@ abstract interface class RecordStore {
   Future<Records?> load();
   Future<void> save(Records next);
   Future<void> erase();
+
+  /// The latest changes to the plan, the newest first.
+  Future<List<Edit>> edits(int count);
 
   /// The photos of these entries, oldest first.
   Future<List<String>> photos(Set<String> entries);
@@ -336,6 +363,25 @@ const _versions = [
     read INTEGER NOT NULL CHECK (read IN (0, 1)),
     until TEXT
   ) STRICT;
+  ''',
+  '''
+  ALTER TABLE settings ADD COLUMN look TEXT NOT NULL DEFAULT 'system';
+  ALTER TABLE settings ADD COLUMN checklist INTEGER NOT NULL DEFAULT 1
+    CHECK (checklist IN (0, 1));
+  CREATE TABLE edits (
+    seq INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    field TEXT NOT NULL,
+    before TEXT,
+    after TEXT,
+    money INTEGER NOT NULL CHECK (money IN (0, 1))
+  ) STRICT;
+  CREATE TRIGGER edits_stay BEFORE UPDATE ON edits
+    BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
+  CREATE TRIGGER edits_kept BEFORE DELETE ON edits
+    BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
   ''',
 ];
 
@@ -506,6 +552,8 @@ final class RecordFile {
           remindAt: s[7]! as int,
           lock: s[8] == 1,
           backedUp: _day(s[9]),
+          look: Look.values.byName(s[10]! as String),
+          checklist: s[11] == 1,
         ),
         inbox: {
           for (final r in _all('inbox', 'id'))
@@ -519,8 +567,14 @@ final class RecordFile {
   }
 
   /// Saves [next] completely, or changes nothing.
-  void save(Records next) => _whole(db, () {
+  ///
+  /// Also writes down what changed, unless [note] is false.
+  void save(Records next, {bool note = true}) => _whole(db, () {
     if (_lostSettings) throw const RecordsProblem('The records are damaged');
+    if (note) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      addEdits(editsBetween(read(), next, now));
+    }
     db.execute('PRAGMA application_id = $_holdsPlan');
     final rows = next.rows;
     final original = db
@@ -550,6 +604,35 @@ final class RecordFile {
     _put('entries', entries.skip(saved.length));
     _put('lines', rows['lines']!.where((l) => added.contains(l.first)));
   });
+
+  void addEdits(List<Edit> edits) => _put('edits', [
+    for (final e in edits) [null, ...e.row],
+  ]);
+
+  /// The latest [count] changes, the newest first. All of them without it.
+  List<Edit> edits([int count = -1]) => [
+    for (final r in db.select(
+      'SELECT * FROM (SELECT * FROM edits ORDER BY seq DESC LIMIT ?) ORDER BY at DESC, seq',
+      [count],
+    ))
+      Edit(
+        r['at'] as int,
+        r['action'] as String,
+        r['subject'] as String,
+        r['field'] as String,
+        r['before'] as String?,
+        r['after'] as String?,
+        money: r['money'] == 1,
+      ),
+  ];
+
+  /// Whether both files hold the same history of changes.
+  bool sameEdits(RecordFile other) =>
+      '${_all('edits', 'seq')}' == '${other._all('edits', 'seq')}';
+
+  /// Copies the history of changes into an empty one.
+  void copyEdits(RecordFile to) =>
+      _whole(to.db, () => to._put('edits', _all('edits', 'seq')));
 
   void _put(String table, Iterable<List<Object?>> rows, [String? key]) {
     if (rows.isEmpty) return;

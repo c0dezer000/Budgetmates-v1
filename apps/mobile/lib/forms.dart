@@ -43,12 +43,18 @@ class Setup extends StatefulWidget {
   final Records? current;
   final SaveRecords save;
 
-  /// Opens the reminder and lock choices.
-  final VoidCallback? more;
+  /// Other settings to open from here.
+  final List<(String, VoidCallback)> more;
 
-  /// Opens backup and restore, or only restore on a new install.
+  /// Restores a backup on a new install.
   final VoidCallback? backup;
-  const Setup(this.save, {this.current, this.more, this.backup, super.key});
+  const Setup(
+    this.save, {
+    this.current,
+    this.more = const [],
+    this.backup,
+    super.key,
+  });
   @override
   State<Setup> createState() => _SetupState();
 }
@@ -351,19 +357,9 @@ class _SetupState extends State<Setup> {
           onPressed: saving ? null : submit,
           child: Text(old == null ? 'Create personal plan' : 'Save changes'),
         ),
-        if (widget.more != null) ...[
+        for (final (name, open) in widget.more) ...[
           const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: widget.more,
-            child: const Text('Reminders and app lock'),
-          ),
-        ],
-        if (old != null && widget.backup != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: widget.backup,
-            child: const Text('Backup and restore'),
-          ),
+          OutlinedButton(onPressed: open, child: Text(name)),
         ],
       ],
     ],

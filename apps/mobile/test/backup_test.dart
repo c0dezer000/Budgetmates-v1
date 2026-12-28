@@ -157,6 +157,18 @@ void files() {
     expect(secrets.values.containsKey(RecordBook.restoringName), isFalse);
   });
 
+  test('the history of changes comes along, and names the restore', () async {
+    final before = await book.edits(1000);
+    final file = await book.backup(password);
+    expect(await book.edits(1000), hasLength(before.length));
+    await book.save(sample().copy(name: 'Later'));
+    await book.stage(file, password, const Preferences());
+    await book.useStaged();
+    final after = await book.edits(1000);
+    expect(after.first.action, 'Backup restored');
+    expect(after.skip(1).map((e) => '${e.row}'), before.map((e) => '${e.row}'));
+  });
+
   test('a stop between the two files still brings the photos', () async {
     final file = await book.backup(password);
     await book.stage(file, password, const Preferences());

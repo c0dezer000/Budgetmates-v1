@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'edits.dart';
 import 'photos.dart';
 import 'records.dart';
 
@@ -19,11 +20,13 @@ Future<void> writeBackup(Places from, String out, String password) =>
             final records = here.read();
             if (records == null) throw const RecordsProblem('Nothing to save');
             _using(RecordFile.open(file, password, backup: true), (backup) {
-              backup.save(records);
+              backup.save(records, note: false);
+              here.copyEdits(backup);
               photos.copyTo(PhotoFile.inside(backup.db));
             });
             _using(RecordFile.open(file, password, backup: true), (backup) {
               if (!backup.read()!.sameAs(records) ||
+                  !backup.sameEdits(here) ||
                   !photos.sameAs(PhotoFile.inside(backup.db))) {
                 throw const RecordsProblem('The backup could not be confirmed');
               }
@@ -66,17 +69,33 @@ Future<BackupInfo> stageBackup(
       if (read == null) throw const RecordsProblem('This backup is empty');
       final next = read.copy(prefs: keep),
           pictures = PhotoFile.inside(source.db);
-      _using(RecordFile.open(records, to.key), (f) => f.save(next));
+      _using(RecordFile.open(records, to.key), (f) {
+        f.save(next, note: false);
+        source.copyEdits(f);
+      });
       final count = _using(PhotoFile.open(photos, to.key), pictures.copyTo);
       final same =
           _using(
             RecordFile.open(records, to.key),
-            (f) => f.read()!.sameAs(next),
+            (f) => f.read()!.sameAs(next) && f.sameEdits(source),
           ) &&
           _using(PhotoFile.open(photos, to.key), pictures.sameAs);
       if (!same) {
         throw const RecordsProblem('The backup could not be confirmed');
       }
+      _using(
+        RecordFile.open(records, to.key),
+        (f) => f.addEdits([
+          Edit(
+            DateTime.now().millisecondsSinceEpoch,
+            'Backup restored',
+            next.name,
+            'Photos',
+            null,
+            '$count',
+          ),
+        ]),
+      );
       return (records: next, photos: count);
     });
   } catch (_) {

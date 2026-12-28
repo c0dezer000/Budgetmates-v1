@@ -30,7 +30,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 1.5 Repeat the skipped phone checks | Done on 28 December 2026 with version 0.3.0 on the POCO X6 Pro. A new install opened empty. ₱15,000 cash, a ₱1,000 buffer and three bills gave ₱2,800. Undo restored the cash and kept both entries. A ₱4,000 price gave a ₱1,200 buffer gap on Jan 7 and lowest cash of −₱200, and Home still said ₱2,800 after. Light and dark mode both work. The owner entered the ₱350 expense, but ₱2,450 was not seen in a screenshot |
 | 1.6 Codex review of Phases 0 and 1 | Reviewed at 45983d0. All six findings were real and are fixed, each with a test that failed first. Codex could not run the Dart and Flutter checks, so it has not confirmed them |
 | 1.7 Twice-a-month pay in setup | Done, version 0.4.0. Tested on the PC, not on a phone |
-| 2.1 Design fixes | Done, version 0.5.0. Every tab, sheet and the welcome screen follow the approved picture in light and dark. Drawn on the PC and checked at 320, 390 and 430 with large text. Not checked on a phone |
+| 2.1 Design fixes | Done, version 0.5.1. The app icon is the logo on white, chosen by the owner. Every tab, sheet and the welcome screen follow the approved picture in light and dark. Drawn on the PC and checked at 320, 390 and 430 with large text. Not checked on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -84,7 +84,6 @@ Rules to know:
 
 ## Design differences that remain
 
-- The launcher icon is still Flutter's default. The owner is choosing a new one.
 - Field names sit on the field border, not above it as in the picture.
 - The background behind a sheet is dimmed but not blurred.
 - With large text, amounts go under the name so both stay readable.

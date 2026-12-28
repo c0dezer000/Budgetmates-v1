@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo of design/Budgetmates.html. Phones show the middle 72 of 108. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.035"
+        android:scaleY="1.035"
+        android:translateX="37.96"
+        android:translateY="36.4">
+        <path
+            android:fillColor="#48D6A8"
+            android:pathData="M8,1H19A8,8 0 0 1 27,9V11A8,8 0 0 1 19,19H8A8,8 0 0 1 0,11V9A8,8 0 0 1 8,1Z" />
+        <path
+            android:fillColor="#006B60"
+            android:pathData="M8,15H23A8,8 0 0 1 31,23V25A8,8 0 0 1 23,33H8A8,8 0 0 1 0,25V23A8,8 0 0 1 8,15Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M8,8H18A2,2 0 0 1 18,12H8A2,2 0 0 1 8,8ZM8,22H20A2,2 0 0 1 20,26H8A2,2 0 0 1 8,22Z" />
+    </group>
+</vector>

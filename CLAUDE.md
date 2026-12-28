@@ -8,13 +8,13 @@ Read README.md, Budgetmates-Context.md, GOAL.md and docs/cards. Preserve the vis
 
 - apps/mobile/lib/main.dart owns the five-tab shell, asynchronous saves, loading and retry, review sheets and navigation.
 - style.dart defines light and dark tokens and shared components. assets/horizon.png is the original landscape. Keep the logo, right-side balloon, large legible amount, clear action labels, mint and teal surfaces and plum scenario accent.
-- forms.dart contains personal setup, settings, entries and purchase preview. budget.dart contains a provisional PHP centavo model. vault.dart isolates local writes behind PlanStore. The existing Flutter tests inject a separate memory store. The app uses DeviceStore.
+- forms.dart contains personal setup, settings, entries and purchase preview. All money rules are in packages/money, and screens only show results. lib/data holds the encrypted records behind RecordStore. The app uses DeviceRecords and widget tests use MemoryRecords. lib/data/old_plan.dart only reads plans from the first version.
 - design contains a browser reference with session-only state. Match intent and hierarchy in Flutter and verify with native screenshots. The browser cannot validate Flutter layout.
 - The earlier financial engine, API and Prisma schema remain separate. Review BM-001 before changing integrations.
 
 ## Current business limits
 
-An alias, cleared cash, next payday and buffer create one personal space. Only entered one-time bills due before payday count. Marking a bill paid adds an expense linked to the bill by its snapshot index. Reversal reopens it. Entries are append-only in this model. Do not sort or compact the stored list, which would break links. Persisted values are integer centavos. Goals are target dates and amounts only. The purchase check simulates an immediate cash price. Assistant uses preset questions and local arithmetic. No loan model, imports, shared membership, remote history, automatic income or AI provider is connected.
+An alias, cleared cash, next payday and buffer create one personal space. Entered bills due up to and on payday count, once or repeating, in full or in part. Regular pay sets the payday, and is cash only once recorded. Marking a bill paid adds an entry linked to the bill by its permanent ID. Undo adds a linked entry and reopens the bill. History is append-only. Persisted values are integer centavos. Goals are target dates and amounts only. The purchase check simulates an immediate cash price, a year ahead when regular pay is entered. Assistant uses preset questions and local arithmetic. No loan model, imports, shared membership, remote history, automatic income or AI provider is connected.
 
 ## Priority work
 

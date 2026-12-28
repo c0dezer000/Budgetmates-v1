@@ -1,6 +1,6 @@
 # Status
 
-Updated 28 December 2026. Current phase: 0, baseline. Work is moving to the owner's other device.
+Updated 28 December 2026. Current phase: 1, money core. Phase 0 is built, but its pull request is not merged. Work continues on the owner's first PC, without Android Studio.
 
 ## Phase 0
 
@@ -8,46 +8,126 @@ Updated 28 December 2026. Current phase: 0, baseline. Work is moving to the owne
 |---|---|
 | 0.1 Untouched first commit | Done. All 39 files match the originals by SHA-256 |
 | 0.2 Build plan, status, screen map | Done. All 63 screen codes have a phase |
-| 0.3 Install Flutter and Android Studio | Not done. Do it on the new device |
-| 0.4 Android folder and app ID `ph.budgetmates.app` | Not started. Needs 0.3 |
-| 0.5 Packages and lockfiles | Server half done: Prisma removed, ESLint 10, package-lock.json. App half not started |
-| 0.6 Format, strict checks, real-theme tests | Not started |
-| 0.7 CI file | Not started. The owner pushes, so CI is proven only after a push |
-| 0.8 Run on the owner's phone | Not started |
+| 0.3 Tools | Done on this PC, without Android Studio: Flutter 3.50.4, Temurin 17, Android platforms 36 and 37, NDK 28.2. The owner accepted the main Android SDK licence only |
+| 0.4 Android folder and app ID | Done. Folder added with `ph.budgetmates.app`. The first debug build succeeds. It runs on the phone |
+| 0.5 Packages and lockfiles | Done. Prisma removed, ESLint 10, secure storage 11.2, material_ui, both lockfiles |
+| 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean and all app tests pass |
+| 0.7 CI file | Done. Both jobs, server and app, passed on GitHub in pull request 4. Its steps catch deliberate mistakes locally |
+| 0.8 Run on the owner's phone | Main check passed on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. The owner saw ₱2,450 after a ₱350 expense. The checks skipped here passed later, in 1.5 |
 
-The Flutter app has still never been built, analyzed or tested.
+First test run: 7 of 8 failed. Six found a real bug, where Save used the amount from the last drawn frame instead of the one in the box. That is fixed. One used a wide test window that hid the welcome button, so the test now uses a phone size.
 
-## Continue on a new device
+## Phase 1
 
-1. Install Git, Node 24 or later, Flutter (3.50.4 was the current stable version) and Android Studio. The owner accepts the Android licences. `flutter doctor` must show no Android problems.
+The owner put the v3 handoff first and the Codex review of Phase 0 later. Release 1 stays offline, as decided.
+
+| Task | State |
+|---|---|
+| 1.1 Money engine | Done in `packages/money` |
+| 1.2 Encrypted database and safe move of the v1 plan | Done in `apps/mobile/lib/data`. The database runs on the phone, and its file does not start with readable text. The move itself is tested on the PC only |
+| 1.3 Connect the app to the engine and database | Done, version 0.2.0. Every screen uses the engine and the encrypted records. budget.dart is now data/old_plan.dart and only reads old plans. vault.dart is gone. Runs on the phone as part of 0.3.0 |
+| 1.4 Repeating pay and bills, part payments and cash correction on screen | Done, version 0.3.0. These new features are tested on the PC, not on a phone |
+| 1.5 Repeat the skipped phone checks | Done on 28 December 2026 with version 0.3.0 on the POCO X6 Pro. A new install opened empty. ₱15,000 cash, a ₱1,000 buffer and three bills gave ₱2,800. Undo restored the cash and kept both entries. A ₱4,000 price gave a ₱1,200 buffer gap on Jan 7 and lowest cash of −₱200, and Home still said ₱2,800 after. Light and dark mode both work. The owner entered the ₱350 expense, but ₱2,450 was not seen in a screenshot |
+| 1.6 Codex review of Phases 0 and 1 | Reviewed at 45983d0. All six findings were real and are fixed, each with a test that failed first. Codex could not run the Dart and Flutter checks, so it has not confirmed them |
+| 1.7 Twice-a-month pay in setup | Done, version 0.4.0. Tested on the PC, not on a phone |
+
+What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
+
+How records are kept:
+
+- `sqlite3` 3.9 with its SQLite3MultipleCiphers build, chosen in pubspec.yaml. The app checks at start that encryption is really there. drift was not needed.
+- The random key is in secure storage. A missing key or file is reported. The app never makes a new one over existing records.
+- Every save is complete or changes nothing. The database itself refuses edits to saved history.
+- To change the tables, add a new step to `_versions` in records.dart. Never edit a released step.
+- The v1 plan is checked against its old totals, saved, then read back. The old copy leaves secure storage only on a later start. Its full text stays in the database.
+- v1 never stored when an entry was undone, so moved undo entries use the original day.
+- v1 has a payday but no pay amount. Until payday still works, and purchase checks past payday name the missing pay amount.
+
+What changed on screen in 1.3:
+
+- Bills due on payday now lower the amount.
+- An undo is its own line in Activity. The first entry stays, crossed out.
+- Removing a bill keeps its record in the database, but no screen shows removed bills yet.
+- On payday itself, Home asks for the next payday when no regular pay was entered.
+- Damaged records show the reason and Retry. Nothing is overwritten.
+
+What changed on screen in 1.4:
+
+- Planner has Add pay: weekly, every 2 weeks, twice a month or monthly. Regular pay replaces the payday entered at setup.
+- Bills can repeat the same way, with an optional number of payments. Stop repeating ends later dates and keeps history.
+- Bills and pay can be recorded in part. The rest stays due under the same date.
+- Home asks "Has your pay arrived?" on payday and after, until it is recorded.
+- Activity has Correct cash. It adds an entry that can be undone.
+- With regular pay entered, the purchase check looks a year ahead and shows the earliest safe day. Without it, the check still stops at payday.
+
+Limits left for Phase 2: a single date cannot be skipped, a saved bill or pay cannot be edited, and pay that never comes stays listed until that pay is stopped.
+
+What the Codex review changed in 1.6:
+
+- Pay counts only once it is recorded. From payday on, or after any part of it arrives, the rest is not counted anywhere. Safe to spend then looks to the next payday.
+- Forms change the latest records, not the copy they were opened with. A save that finishes late closes only its own form.
+- A file that held a plan but lost its settings is reported as damaged, not shown as a new install.
+- The purchase check shows the lowest cash of the whole check, with its date.
+- A delete that stops halfway blocks saving and finishes on the next start.
+- CI fails on any npm advisory, not only high ones.
+
+Setup asks how the person is paid. Twice a month on 15 and 30 is chosen first, with an amount for each. Empty amounts keep only the next date. Pay moved earlier by a weekend or holiday, and 13th month pay, come in Phase 2.
+
+Rules to know:
+
+- Bills due on payday count before that pay. Overdue bills count today.
+- Late or uncertain pay is never counted. It is listed as missed. If pay arrives in part, payday moves on and the rest is not counted.
+- Missing cash, buffer or payday gives no amount and names what is missing.
+- To change a repeating bill, end it and start a new one. Editing it would break links to its payments.
+- A safe day looks up to a year ahead and covers every installment, or 12 months, plus at least a month. It assumes pay arrives on time.
+
+## Design differences to fix at the start of Phase 2
+
+Seen in drawn screens and on the phone:
+
+- Bills need separate white cards with the amount on the right. Activity, Planner and Goals need cards too.
+- The settings button needs its white circle, and the bottom bar should be white.
+- The purchase sheet needs its close button, red warning text, right-aligned amounts and outlined Close preview button.
+- The welcome headline should break after "you", and its button arrow belongs on the right.
+- The launcher icon is still Flutter's default.
+
+## Setting up another device
+
+1. Install Git, Node 24 or later, Flutter 3.50.4, and either Android Studio or Java 17 with the Android command-line tools. The owner accepts the Android licences. `flutter doctor` must show no Android problems.
 2. Clone with `git clone -c core.autocrlf=false <repository URL>`, so line endings stay as committed.
-3. Switch to `phase0/join-history`. It contains all work so far.
+3. Start from `main`, on a new branch for each task.
 4. Set the Git name and email for this repository. A clone does not carry them.
 5. Run `npm ci --ignore-scripts`, then `npm audit`, `npm test`, and `npm test`, `npm run lint` and `npm run typecheck` with `-w @budgetmates/api`. Expect 0 warnings, 14 engine tests and 1 API test passing.
-6. Read BUILD-PLAN.md, including the decisions at the end, then start 0.4.
+6. Read BUILD-PLAN.md, including the decisions at the end, then continue from the table above.
 
 ## GitHub
 
 - Repository: https://github.com/c0dezer000/Budgetmates-v1
-- Its old `main` held only AI Workspace files. `phase0/join-history` joins that history (last commit ff28bb3) and keeps only Budgetmates files. The old files stay in history.
+- `main` once held only AI Workspace files. Pull request 3 joined that history (last commit ff28bb3) and keeps only Budgetmates files. The old files stay in history.
 - The rule on `main` requires a pull request and four checks named check, gitleaks, gate/card-and-class and gate/reviews. The workflows behind them belonged to AI Workspace and are gone, so those checks cannot pass. The owner can bypass the rule when merging.
-- In task 0.7, add the new CI, then ask the owner to change the required checks to match it. Until then every pull request into `main` stays blocked without a bypass.
+- The new checks are named server and app. The owner still has to make them the required checks. Until then every pull request into `main` stays blocked without a bypass.
 
 ## Notes for the next tasks
 
-- Change the due-on-payday rule in Phase 1 with a test first. The current app test expects such bills to be excluded.
+- The phone blocks installs over USB, so the owner installs the app file from the Download folder. The integration test has not run on the phone for the same reason.
+- Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer.
+- A damaged plan now shows Retry and is never overwritten. There is still no way to recover it until backup and restore in Phase 2.
+- Release builds are still signed with the debug key. Phase 4 needs a real signing key, kept outside the repository. Never publish a release build before that.
+- The first phone test used ₱14,000 cash and a ₱0 buffer. The 0.3.0 test used the ₱15,000 and ₱1,000 of the plan.
+- The old app was uninstalled before 0.3.0 was installed, so its test plan was lost and the move from the first version could not be tried on the phone.
 - White cards on Activity, Planner and Goals come at the start of Phase 2.
-- For the encrypted database, sqlcipher_flutter_libs is obsolete. The sqlite3 3.x package can bundle SQLite3MultipleCiphers. Check the current drift encryption page first.
-- An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. It was a throwaway script, so Phase 1 still needs the shared JSON cases.
+- An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. The same answers are now shared JSON cases in `packages/money/cases`.
 
 ## Open problems
 
-The 11 known problems in BUILD-PLAN.md were all confirmed. Fixed so far: Git, the server lockfile and the npm audit warnings.
+In the Claude app on this PC, Java fails with "Unable to establish loopback connection" unless JAVA_TOOL_OPTIONS sets `-Djdk.net.unixdomain.tmpdir` to a short folder. Builds started here need it.
+
+The 11 known problems in BUILD-PLAN.md were all confirmed. Fixed so far: 10 (tests now use the real theme), 11 (npm audit and secure storage), and the Git, Android folder and lockfile parts of 1. There is no ios folder until Phase 7.
 
 Not tested: database/rehearsal.sql, which needs PostgreSQL (Release 2).
 
 ## Decisions
 
-See the end of BUILD-PLAN.md. The owner pushes to GitHub by hand.
+See the end of BUILD-PLAN.md. The owner pushes to GitHub by hand. The latest decision keeps Release 1 offline and adds receipt photos to Phase 2.
 
 The owner wants the project completed without unnecessary stops. The lead engineer proposed one Codex review at the end of Phase 0 instead of one per task. The owner has not confirmed this.

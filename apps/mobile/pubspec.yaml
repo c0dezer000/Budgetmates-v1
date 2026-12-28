@@ -1,16 +1,36 @@
-name: payday_fixture
+name: budgetmates
+description: A Philippine money planner that shows what is safe to spend until payday.
 publish_to: none
+version: 0.4.0+4
+
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: ^3.14.0
+  flutter: '>=3.50.0'
+
 dependencies:
-  flutter_secure_storage: ^9.2.4
+  budgetmates_money:
+    path: ../../packages/money
   flutter:
     sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  material_ui: ^1.1.0
+  meta: ^1.18.0
+  path_provider: ^2.1.7
+  sqlite3: ^3.9.4
+
 dev_dependencies:
+  flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
   integration_test:
     sdk: flutter
+
+# The encrypted build of SQLite. lib/data/records.dart refuses to run without it.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+
 flutter:
   uses-material-design: true
   assets:

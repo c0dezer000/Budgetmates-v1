@@ -1,0 +1,39 @@
+{
+  "about": "Synthetic data from section 5 of the brief. Amounts are centavos. Days are Manila calendar days. Any engine, in any language, must give these answers.",
+  "today": "2027-01-02",
+  "plan": {
+    "opening": 1500000,
+    "buffer": 100000,
+    "schedules": [
+      {"id": "pay", "name": "Salary", "flow": "income", "amount": 1500000, "first": "2027-01-15", "repeat": {"monthly": [1, 15]}},
+      {"id": "rent", "name": "Rent", "flow": "bill", "amount": 600000, "first": "2027-01-05", "repeat": {"monthly": [5]}},
+      {"id": "food", "name": "Essentials", "flow": "bill", "amount": 300000, "first": "2027-01-12", "repeat": {"monthly": [12, 20]}},
+      {"id": "save", "name": "Protected savings", "flow": "savings", "amount": 500000, "first": "2027-01-26", "repeat": {"monthly": [26]}},
+      {"id": "monitor", "name": "Monitor", "flow": "installment", "amount": 220000, "first": "2027-01-10", "repeat": {"monthly": [10]}, "times": 4},
+      {"id": "laz", "name": "LazPayLater", "flow": "installment", "amount": 150000, "first": "2027-01-16", "repeat": {"monthly": [16]}, "times": 6},
+      {"id": "tiktok", "name": "TikTok PayLater", "flow": "installment", "amount": 80000, "first": "2027-01-18", "repeat": {"monthly": [18]}, "times": 3},
+      {"id": "card", "name": "Card installment", "flow": "installment", "amount": 300000, "first": "2027-01-22", "repeat": {"monthly": [22]}, "times": 8},
+      {"id": "appliance", "name": "Appliance", "flow": "installment", "amount": 120000, "first": "2027-01-24", "repeat": {"monthly": [24]}, "times": 5}
+    ]
+  },
+  "cases": [
+    {"name": "until payday", "ask": "available",
+     "expect": {"available": 280000, "payday": "2027-01-15", "lowest": 380000, "lowestDay": "2027-01-12", "bufferGap": 0, "cashShort": 0, "missing": []}},
+    {"name": "spend 350", "do": [{"spend": "lunch", "amount": 35000}], "ask": "available", "expect": {"available": 245000, "entries": 1}},
+    {"name": "a double tap saves once", "do": [{"spend": "lunch", "amount": 35000}, {"spend": "lunch", "amount": 35000}], "ask": "available", "expect": {"available": 245000, "entries": 1}},
+    {"name": "undo keeps both entries", "do": [{"spend": "lunch", "amount": 35000}, {"reverse": "lunch"}, {"reverse": "lunch"}], "ask": "available", "expect": {"available": 280000, "entries": 2}},
+    {"name": "paying a reserved bill changes nothing", "do": [{"settle": "rent@2027-01-05", "id": "p1", "amount": 600000}], "ask": "available", "expect": {"available": 280000, "cash": 900000}},
+    {"name": "part payment leaves the rest due", "do": [{"settle": "monitor@2027-01-10", "id": "p1", "amount": 100000}], "ask": "available", "expect": {"available": 280000, "cash": 1400000, "left": {"monitor@2027-01-10": 120000, "monitor@2027-02-10": 220000}}},
+    {"name": "undoing a payment reopens the bill", "do": [{"settle": "rent@2027-01-05", "id": "p1", "amount": 600000}, {"reverse": "p1"}], "ask": "available", "expect": {"available": 280000, "cash": 1500000, "left": {"rent@2027-01-05": 600000}}},
+    {"name": "corrected cash", "do": [{"correct": "c1", "cash": 1600000}], "ask": "available", "expect": {"available": 380000, "cash": 1600000, "entries": 1}},
+    {"name": "January closing cash", "ask": "forecast", "until": "2027-01-31", "expect": {"cashOn": {"2027-01-14": 380000, "2027-01-31": 430000}, "dips": []}},
+    {"name": "4,000 purchase in cash", "ask": "purchase", "purchase": {"day": "2027-01-02", "price": 400000},
+     "expect": {"dips": [{"day": "2027-01-12", "cash": -20000, "bufferGap": 120000, "cashShort": 20000}, {"day": "2027-01-26", "cash": 30000, "bufferGap": 70000, "cashShort": 0}], "safeDay": "2027-02-02", "total": 400000, "entries": 0}},
+    {"name": "laptop on installments", "ask": "purchase", "purchase": {"day": "2027-01-02", "price": 4500000, "installments": {"count": 12, "amount": 420000, "dueDay": 25}, "running": {"amount": 50000, "dueDay": 27}},
+     "expect": {"firstBelowBuffer": "2027-01-26", "firstShort": "2027-01-27", "cashOn": {"2027-01-25": 510000, "2027-01-26": 10000, "2027-01-31": -40000}, "safeDay": "2027-01-26", "premium": 540000, "total": 5640000, "entries": 0}},
+    {"name": "laptop in cash", "ask": "purchase", "purchase": {"day": "2027-01-02", "price": 4500000, "running": {"amount": 50000, "dueDay": 27}},
+     "expect": {"safeDay": "2027-08-02", "premium": 0, "total": 5100000, "entries": 0}},
+    {"name": "contract totals by month", "ask": "due", "flow": "installment",
+     "expect": {"months": {"2027-01": 870000, "2027-02": 870000, "2027-03": 870000, "2027-04": 790000, "2027-05": 570000, "2027-06": 450000, "2027-07": 300000, "2027-08": 300000, "2027-09": 0}, "sum": 5020000}}
+  ]
+}

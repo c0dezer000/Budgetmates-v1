@@ -1,0 +1,174 @@
+import 'day.dart';
+import 'forecast.dart';
+import 'plan.dart';
+import 'schedule.dart';
+
+/// Equal monthly payments, with an optional different last one.
+typedef Installments = ({int count, int amount, int dueDay, int? finalAmount});
+
+/// A monthly cost of keeping the item.
+typedef RunningCost = ({int amount, int dueDay});
+
+/// Something the person is thinking of buying. Checking it saves nothing.
+final class Purchase {
+  final Day day;
+
+  /// The cash price.
+  final int price;
+
+  /// Paid on the purchase day when buying on installments.
+  final int down;
+
+  /// One-time costs on the purchase day, such as delivery.
+  final int fees;
+  final Installments? installments;
+  final RunningCost? running;
+
+  Purchase({
+    required this.day,
+    required this.price,
+    this.down = 0,
+    this.fees = 0,
+    this.installments,
+    this.running,
+  }) {
+    if (price <= 0) throw ArgumentError('The price must be more than 0');
+    if (down < 0 || fees < 0 || down > price) {
+      throw ArgumentError('Check the down payment and fees');
+    }
+    if (installments == null && down > 0) {
+      throw ArgumentError('A down payment needs installments');
+    }
+    // Reuses the schedule checks for counts, amounts and days.
+    _schedules;
+  }
+
+  Purchase on(Day other) => Purchase(
+    day: other,
+    price: price,
+    down: down,
+    fees: fees,
+    installments: installments,
+    running: running,
+  );
+
+  List<Schedule> get _schedules => [
+    if (installments case final i?)
+      Schedule(
+        id: 'quote-installment',
+        name: 'Installment',
+        flow: Flow.installment,
+        amount: i.amount,
+        first: day,
+        repeat: Repeat.monthly([i.dueDay]),
+        times: i.count,
+        finalAmount: i.finalAmount,
+      ),
+    if (running case final r?)
+      Schedule(
+        id: 'quote-running',
+        name: 'Running cost',
+        flow: Flow.bill,
+        amount: r.amount,
+        first: day,
+        repeat: Repeat.monthly([r.dueDay]),
+      ),
+  ];
+
+  /// Paid to the seller or lender, without running costs.
+  int get paid {
+    final i = installments;
+    if (i == null) return price + fees;
+    return down + fees + i.amount * (i.count - 1) + (i.finalAmount ?? i.amount);
+  }
+
+  /// The extra cost of installments over the cash price.
+  int get premium => paid - fees - price;
+
+  /// Everything it costs to buy and keep for [months].
+  /// Installments due later still count.
+  int totalOver(int months) => paid + (running?.amount ?? 0) * months;
+
+  /// Long enough for every installment, or a year, plus one more month.
+  Day get _end => day.addMonths(
+    (installments == null || installments!.count < 12
+            ? 12
+            : installments!.count) +
+        2,
+  );
+
+  /// Every payment for it from the purchase day through [end].
+  Iterable<CashEvent> eventsThrough(Day end) sync* {
+    final now = (installments == null ? price : down) + fees;
+    if (now > 0 && day <= end) {
+      yield CashEvent('quote', 'This purchase', day, day, -now);
+    }
+    for (final s in _schedules) {
+      for (final o in s.through(end)) {
+        yield CashEvent(o.id, s.name, o.day, o.day, -o.amount);
+      }
+    }
+  }
+}
+
+/// The result of a check.
+final class PurchaseCheck {
+  final List<String> missing;
+
+  /// The forecast without the purchase, over the same days.
+  final Forecast? before;
+
+  /// The forecast with the purchase.
+  final Forecast? after;
+  const PurchaseCheck._(this.missing, this.before, this.after);
+
+  /// Null when data is missing. Safe assumes that future pay arrives on time.
+  bool? get safe => after?.dips.isEmpty;
+}
+
+/// Pay without an amount would make every later day look short.
+List<String> _missingFor(Plan plan) => [
+  ...missingFor(plan),
+  if (plan.nextPayday != null &&
+      !plan.schedules.any((s) => s.flow == Flow.income && s.reliable))
+    'pay amount',
+];
+
+PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
+  _notPast(today, p.day);
+  final missing = _missingFor(plan);
+  if (missing.isNotEmpty) return PurchaseCheck._(missing, null, null);
+  final end = p._end, before = forecast(plan, today, end)!;
+  return PurchaseCheck._(const [], before, _with(before, p, end));
+}
+
+/// The first day, within [months], when buying never touches the buffer from
+/// that day on. Null when there is no such day, or when data is missing.
+Day? earliestSafeDay(Plan plan, Day today, Purchase p, {int months = 12}) {
+  if (_missingFor(plan).isNotEmpty) return null;
+  final last = today.addMonths(months);
+  final all = forecast(plan, today, p.on(last)._end)!;
+  for (var day = today; day <= last; day += 1) {
+    final trial = p.on(day);
+    // A dip that is over before the purchase has another cause.
+    final dips = _with(all, trial, trial._end).dips;
+    if (dips.every((d) => d.recovered != null && d.recovered! < day)) {
+      return day;
+    }
+  }
+  return null;
+}
+
+Forecast _with(Forecast base, Purchase p, Day end) => Forecast.of(
+  today: base.today,
+  end: end,
+  opening: base.opening,
+  buffer: base.buffer,
+  events: [...base.events.where((e) => e.day <= end), ...p.eventsThrough(end)]
+    ..sort(CashEvent.order),
+  missedPay: base.missedPay,
+);
+
+void _notPast(Day today, Day day) {
+  if (day < today) throw ArgumentError('Choose today or a later day');
+}

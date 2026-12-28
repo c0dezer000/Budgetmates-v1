@@ -1,0 +1,135 @@
+import 'day.dart';
+
+/// One side of an entry. The lines of an entry always add up to zero.
+typedef Line = ({String account, int amount});
+
+/// A different entry already uses this ID.
+class EntryConflict implements Exception {
+  final String id;
+  const EntryConflict(this.id);
+  @override
+  String toString() => 'A different entry already uses the ID $id';
+}
+
+/// A saved movement. Entries are never edited or removed.
+final class Entry {
+  final String id;
+  final Day day;
+  final String title;
+  final List<Line> lines;
+
+  /// The scheduled bill or pay this entry settles, in full or in part.
+  final String? settles;
+
+  /// The entry this one undoes.
+  final String? reverses;
+
+  Entry({
+    required this.id,
+    required this.day,
+    required this.title,
+    required List<Line> lines,
+    this.settles,
+    this.reverses,
+  }) : lines = List.unmodifiable(lines) {
+    if (id.isEmpty) throw ArgumentError('An entry needs an ID');
+    if (lines.length < 2 || lines.any((l) => l.amount == 0)) {
+      throw ArgumentError('An entry needs two or more amounts that are not 0');
+    }
+    if (lines.fold<int>(0, (n, l) => n + l.amount) != 0) {
+      throw ArgumentError('The lines of an entry must add up to 0');
+    }
+  }
+
+  int on(String account) =>
+      lines.where((l) => l.account == account).fold(0, (n, l) => n + l.amount);
+  int get cash => on('cash');
+
+  /// Sets cash right without being income or spending.
+  bool get isCorrection => on('equity') != 0 && reverses == null;
+
+  bool sameAs(Entry o) =>
+      o.id == id &&
+      o.day == day &&
+      o.title == title &&
+      o.settles == settles &&
+      o.reverses == reverses &&
+      o.lines.length == lines.length &&
+      Iterable<int>.generate(lines.length).every((i) => o.lines[i] == lines[i]);
+}
+
+/// The permanent history. Every change returns a new journal.
+final class Journal {
+  final List<Entry> entries;
+  final Map<String, Entry> _byId;
+  final Set<String> _reversed;
+
+  Journal._(this.entries, this._byId, this._reversed);
+
+  factory Journal([Iterable<Entry> entries = const []]) => entries.fold(
+    Journal._(const [], const {}, const {}),
+    (j, e) => j.post(e),
+  );
+
+  Entry? operator [](String id) => _byId[id];
+  bool isReversed(String id) => _reversed.contains(id);
+
+  /// Entries that still count: not undone, and not an undo.
+  Iterable<Entry> get active =>
+      entries.where((e) => e.reverses == null && !isReversed(e.id));
+
+  int balance(String account) => entries.fold(0, (n, e) => n + e.on(account));
+
+  /// Saving the same entry twice changes nothing.
+  Journal post(Entry e) {
+    final old = _byId[e.id];
+    if (old != null) {
+      if (old.sameAs(e)) return this;
+      throw EntryConflict(e.id);
+    }
+    final target = e.reverses;
+    if (target != null) {
+      final original = _byId[target];
+      if (original == null ||
+          original.reverses != null ||
+          isReversed(target) ||
+          !_mirrors(original, e)) {
+        throw ArgumentError('This entry cannot undo $target');
+      }
+    }
+    return Journal._(List.unmodifiable([...entries, e]), {
+      ..._byId,
+      e.id: e,
+    }, target == null ? _reversed : {..._reversed, target});
+  }
+
+  /// Adds a linked opposite entry. Undoing twice changes nothing.
+  Journal reverse(String id, Day day) {
+    final e = _byId[id];
+    if (e == null || e.reverses != null) {
+      throw ArgumentError('There is no entry to undo with the ID $id');
+    }
+    if (isReversed(id)) return this;
+    return post(
+      Entry(
+        id: 'reverse:$id',
+        day: day,
+        title: e.title,
+        lines: [
+          for (final l in e.lines) (account: l.account, amount: -l.amount),
+        ],
+        settles: e.settles,
+        reverses: id,
+      ),
+    );
+  }
+
+  static bool _mirrors(Entry a, Entry b) =>
+      a.settles == b.settles &&
+      a.lines.length == b.lines.length &&
+      Iterable<int>.generate(a.lines.length).every(
+        (i) =>
+            a.lines[i].account == b.lines[i].account &&
+            a.lines[i].amount == -b.lines[i].amount,
+      );
+}

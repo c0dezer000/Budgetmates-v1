@@ -1,0 +1,215 @@
+import 'day.dart';
+
+/// What a scheduled amount does. Only income adds cash.
+enum Flow {
+  income('income'),
+  bill('expense'),
+  installment('loan'),
+  savings('savings');
+
+  /// The account on the other side of the cash movement.
+  final String account;
+  const Flow(this.account);
+  int signed(int amount) => this == income ? amount : -amount;
+}
+
+/// How often something repeats.
+final class Repeat {
+  final int? everyDays;
+  final List<int> monthDays;
+  const Repeat._(this.everyDays, this.monthDays);
+
+  /// Rebuilds a saved rule from [everyDays] and [monthDays].
+  factory Repeat.saved(int? everyDays, List<int> monthDays) {
+    if (monthDays.isNotEmpty && everyDays == null) {
+      return Repeat.monthly(monthDays);
+    }
+    return switch (everyDays) {
+      null => once,
+      7 when monthDays.isEmpty => weekly,
+      14 when monthDays.isEmpty => everyTwoWeeks,
+      _ => throw FormatException('Unknown repeat rule', everyDays),
+    };
+  }
+
+  static const once = Repeat._(null, []);
+  static const weekly = Repeat._(7, []);
+  static const everyTwoWeeks = Repeat._(14, []);
+
+  /// One or more days of the month. Day 31 means the last day of short months.
+  factory Repeat.monthly(List<int> days) {
+    final sorted = {...days}.toList()..sort();
+    if (sorted.isEmpty || sorted.first < 1 || sorted.last > 31) {
+      throw ArgumentError('Choose days of the month from 1 to 31');
+    }
+    return Repeat._(null, List.unmodifiable(sorted));
+  }
+
+  /// Monthly on the day of [first], and on [other] when there are two.
+  /// [lastDay] keeps a month end such as Feb 28 at every month end.
+  factory Repeat.monthlyFrom(Day first, {int? other, bool lastDay = false}) {
+    if (lastDay && !first.endsMonth) {
+      throw ArgumentError('The first date is not the last day of its month');
+    }
+    final day = lastDay ? 31 : first.dayOfMonth;
+    if (other == day) throw ArgumentError('Choose two different days');
+    return Repeat.monthly([day, ?other]);
+  }
+
+  /// The first of the chosen month days after [day].
+  Day firstAfter(Day day) {
+    if (monthDays.isEmpty) throw StateError('This does not repeat monthly');
+    for (var i = day.year * 12 + day.month - 1; ; i++) {
+      for (final d in monthDays) {
+        final next = Day.clamped(i ~/ 12, i % 12 + 1, d);
+        if (next > day) return next;
+      }
+    }
+  }
+
+  bool get isOnce => everyDays == null && monthDays.isEmpty;
+}
+
+/// One dated amount from a schedule. The ID stays the same forever.
+typedef Occurrence = ({String id, Schedule schedule, Day day, int amount});
+
+/// A dated income, bill, installment plan or protected transfer.
+///
+/// To change future amounts or dates, end this schedule with [until] and start
+/// a new one. Editing it in place would break links to recorded payments.
+final class Schedule {
+  final String id;
+  final String name;
+  final Flow flow;
+  final int amount;
+  final Day first;
+  final Repeat repeat;
+
+  /// The number of occurrences, when it is fixed.
+  final int? times;
+
+  /// The last day it can occur.
+  final Day? until;
+
+  /// A different last amount. Needs [times].
+  final int? finalAmount;
+
+  /// Uncertain income is never counted as cash to come.
+  final bool reliable;
+
+  Schedule({
+    required this.id,
+    required this.name,
+    required this.flow,
+    required this.amount,
+    required this.first,
+    this.repeat = Repeat.once,
+    this.times,
+    this.until,
+    this.finalAmount,
+    this.reliable = true,
+  }) {
+    if (id.isEmpty || id.contains('@')) {
+      throw ArgumentError('A schedule needs an ID without @');
+    }
+    if (amount <= 0 || (finalAmount ?? 1) <= 0) {
+      throw ArgumentError('A scheduled amount must be more than 0');
+    }
+    if ((times ?? 1) < 1) throw ArgumentError('It must occur at least once');
+    if (finalAmount != null && times == null) {
+      throw ArgumentError('A final amount needs a fixed number of payments');
+    }
+  }
+
+  /// The same schedule, never due after [last].
+  Schedule endingOn(Day last) => Schedule(
+    id: id,
+    name: name,
+    flow: flow,
+    amount: amount,
+    first: first,
+    repeat: repeat,
+    times: times,
+    until: last,
+    finalAmount: finalAmount,
+    reliable: reliable,
+  );
+
+  /// Every occurrence from the first one through [end], in date order.
+  Iterable<Occurrence> through(Day end) sync* {
+    var count = 0;
+    for (final (key, day) in _days()) {
+      if (day > end ||
+          (until != null && day > until!) ||
+          (times != null && count == times)) {
+        return;
+      }
+      count++;
+      yield (
+        id: '$id@$key',
+        schedule: this,
+        day: day,
+        amount: count == times ? finalAmount ?? amount : amount,
+      );
+    }
+  }
+
+  Iterable<(String, Day)> _days() sync* {
+    if (repeat.monthDays.isNotEmpty) {
+      for (var i = first.year * 12 + first.month - 1; ; i++) {
+        final year = i ~/ 12, month = i % 12 + 1;
+        for (final d in repeat.monthDays) {
+          final day = Day.clamped(year, month, d);
+          // The key keeps the chosen day, so 30 and 31 stay apart in February.
+          if (day >= first) yield (isoDay(year, month, d), day);
+        }
+      }
+    }
+    final step = repeat.everyDays;
+    yield ('$first', first);
+    if (step == null) return;
+    for (var day = first + step; ; day += step) {
+      yield ('$day', day);
+    }
+  }
+}
+
+/// Regular pay on the given days of the month, each with its own amount.
+///
+/// It starts after [today]. Pay that came today is already in the cash the
+/// person enters. Equal amounts share one schedule.
+List<Schedule> monthlyPay(
+  Day today,
+  String id,
+  String name,
+  Map<int, int> amounts,
+) {
+  Schedule pay(String id, String name, int amount, List<int> days) {
+    final repeat = Repeat.monthly(days);
+    return Schedule(
+      id: id,
+      name: name,
+      flow: Flow.income,
+      amount: amount,
+      first: repeat.firstAfter(today),
+      repeat: repeat,
+    );
+  }
+
+  if (amounts.values.toSet().length == 1) {
+    return [
+      pay(id, name, amounts.values.first, [...amounts.keys]),
+    ];
+  }
+  return [
+    for (final MapEntry(key: day, value: amount) in amounts.entries)
+      pay('$id-$day', '$name (${_nth(day)})', amount, [day]),
+  ];
+}
+
+String _nth(int day) => switch (day) {
+  1 || 21 || 31 => '${day}st',
+  2 || 22 => '${day}nd',
+  3 || 23 => '${day}rd',
+  _ => '${day}th',
+};

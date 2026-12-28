@@ -16,6 +16,9 @@ class Receipts extends StatefulWidget {
   /// The entry new photos belong to.
   final String entry;
 
+  /// False while the entry is still being written.
+  final bool saved;
+
   /// The entry and the ones it corrects, whose photos still belong to it.
   final Set<String> entries;
   final Future<bool> Function(String title, String message, String button)
@@ -26,6 +29,7 @@ class Receipts extends StatefulWidget {
     required this.entry,
     required this.entries,
     required this.confirm,
+    this.saved = true,
     super.key,
   });
   @override
@@ -44,6 +48,9 @@ class _ReceiptsState extends State<Receipts> {
     run(load);
   }
 
+  String get kept =>
+      widget.saved ? 'The entry is kept.' : 'You can still save the entry.';
+
   Future<void> load() async {
     final next = await widget.store.photos(widget.entries);
     for (final id in next) {
@@ -61,8 +68,8 @@ class _ReceiptsState extends State<Receipts> {
       await work();
     } catch (e) {
       error = e is RecordsProblem
-          ? '${e.message}. The entry is kept.'
-          : 'The photo could not be added. The entry is kept.';
+          ? '${e.message}. $kept'
+          : 'The photo could not be added. $kept';
     }
     busy = false;
     if (mounted) setState(() {});
@@ -87,7 +94,9 @@ class _ReceiptsState extends State<Receipts> {
           loaded[id],
           () => widget.confirm(
             'Delete this photo?',
-            'The entry stays. Backups you already saved still have the photo.',
+            widget.saved
+                ? 'The entry stays. Backups you already saved still have the photo.'
+                : 'What you typed stays.',
             'Delete',
           ),
         ),

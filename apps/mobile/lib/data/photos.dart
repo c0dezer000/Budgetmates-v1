@@ -71,6 +71,15 @@ final class PhotoFile {
   void remove(String id) =>
       _db.execute('DELETE FROM photos WHERE id = ?', [id]);
 
+  /// Deletes the photos of every entry that is not in [entries].
+  void keep(Set<String> entries) {
+    for (final r in _db.select('SELECT DISTINCT entry FROM photos')) {
+      if (!entries.contains(r['entry'])) {
+        _db.execute('DELETE FROM photos WHERE entry = ?', [r['entry']]);
+      }
+    }
+  }
+
   /// Copies every photo, one at a time, and returns how many.
   int copyTo(PhotoFile other) {
     final ids = _ids();

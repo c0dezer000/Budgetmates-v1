@@ -103,7 +103,16 @@ final class Records {
     ],
     'entries': [
       for (final (i, e) in plan.journal.entries.indexed)
-        [i, e.id, '${e.day}', e.title, e.settles, e.reverses],
+        [
+          i,
+          e.id,
+          '${e.day}',
+          e.title,
+          e.settles,
+          e.reverses,
+          e.category?.name,
+          e.note,
+        ],
     ],
     'lines': [
       for (final e in plan.journal.entries)
@@ -146,6 +155,9 @@ abstract interface class RecordStore {
   Future<Uint8List?> photo(String id);
   Future<void> addPhoto(String id, String entry, Uint8List image);
   Future<void> removePhoto(String id);
+
+  /// Deletes the photos of entries that were never saved.
+  Future<void> keepPhotos(Set<String> entries);
 
   /// Writes a temporary file that only [password] opens.
   Future<File> backup(String password);
@@ -269,6 +281,10 @@ const _versions = [
   '''
   ALTER TABLE schedules ADD COLUMN stop TEXT;
   ALTER TABLE schedules ADD COLUMN changes TEXT NOT NULL DEFAULT '{}';
+  ''',
+  '''
+  ALTER TABLE entries ADD COLUMN category TEXT;
+  ALTER TABLE entries ADD COLUMN note TEXT;
   ''',
 ];
 
@@ -400,6 +416,10 @@ final class RecordFile {
                 lines: lines[r[1]] ?? const [],
                 settles: r[4] as String?,
                 reverses: r[5] as String?,
+                category: r[6] == null
+                    ? null
+                    : Category.values.byName(r[6]! as String),
+                note: r[7] as String?,
               ),
           ]),
         ),

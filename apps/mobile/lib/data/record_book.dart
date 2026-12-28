@@ -169,6 +169,10 @@ final class RecordBook implements RecordStore {
       (await _pictures()).add(id, entry, image);
   @override
   Future<void> removePhoto(String id) async => (await _pictures()).remove(id);
+  @override
+  Future<void> keepPhotos(Set<String> entries) async {
+    if (await photoFile.exists()) (await _pictures()).keep(entries);
+  }
 
   @override
   Future<File> backup(String password) async {
@@ -305,6 +309,9 @@ final class DeviceRecords implements RecordStore {
       (await _ready()).addPhoto(id, entry, image);
   @override
   Future<void> removePhoto(String id) async => (await _ready()).removePhoto(id);
+  @override
+  Future<void> keepPhotos(Set<String> entries) async =>
+      (await _ready()).keepPhotos(entries);
   @override
   Future<File> backup(String password) async =>
       (await _ready()).backup(password);

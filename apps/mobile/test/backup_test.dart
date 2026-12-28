@@ -116,6 +116,13 @@ void files() {
     );
   });
 
+  test('only photos of saved entries are kept', () async {
+    await book.addPhoto('p1', 'a', picture);
+    await book.addPhoto('p2', 'draft', picture);
+    await book.keepPhotos({'a', 'b'});
+    expect(await book.photos({'a', 'draft'}), ['p1']);
+  });
+
   test('a restore replaces the plan and keeps this phone’s choices', () async {
     final file = await book.backup(password);
     final now = sample().plan.spend('z', today, 'After', 100);

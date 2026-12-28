@@ -35,10 +35,17 @@ enum Kind {
 /// Which dates to show.
 enum When { any, thisMonth, lastMonth, chosen }
 
-/// Matches a name, an amount such as 1,200.50, or a date such as Jan 5.
+/// Matches a name, a note, a category, an amount such as 1,200.50, or a date such as Jan 5.
 bool matches(Entry e, String typed, {required bool amounts}) {
   final q = typed.trim().toLowerCase();
-  if (q.isEmpty || e.title.toLowerCase().contains(q)) return true;
+  if (q.isEmpty ||
+      [
+        e.title,
+        e.note,
+        e.category?.label,
+      ].any((s) => s != null && s.toLowerCase().contains(q))) {
+    return true;
+  }
   if (RegExp('[a-z]').hasMatch(q)) {
     return dateLabel(e.day).toLowerCase().contains(q);
   }
@@ -70,13 +77,15 @@ class _ActivityListState extends State<ActivityList> {
   static const _page = 100;
   final search = TextEditingController();
   Kind kind = Kind.all;
+  Category? category;
   When when = When.any;
   DateTimeRange? range;
   int count = _page;
   bool open = false;
 
   /// Filters in use always stay in view.
-  bool get filters => open || kind != Kind.all || when != When.any;
+  bool get filters =>
+      open || kind != Kind.all || category != null || when != When.any;
   @override
   void dispose() {
     search.dispose();
@@ -130,6 +139,7 @@ class _ActivityListState extends State<ActivityList> {
         [
           for (final (i, e) in entries.indexed)
             if (kind.has(e, j) &&
+                (category == null || e.category == category) &&
                 (limits == null ||
                     (e.day >= limits.$1 && e.day <= limits.$2)) &&
                 matches(e, search.text, amounts: !widget.hidden))
@@ -138,6 +148,10 @@ class _ActivityListState extends State<ActivityList> {
           final byDay = b.$2.day.compareTo(a.$2.day);
           return byDay != 0 ? byDay : b.$1.compareTo(a.$1);
         });
+    final used = [
+      for (final c in Category.values)
+        if (entries.any((e) => e.category == c)) c,
+    ];
     final shown = found.take(count).map((f) => f.$2).toList();
     Widget chip(String label, bool on, VoidCallback tap) =>
         ChoiceChip(label: Text(label), selected: on, onSelected: (_) => tap());
@@ -180,6 +194,25 @@ class _ActivityListState extends State<ActivityList> {
                 chip(k.label, kind == k, () => change(() => kind = k)),
             ],
           ),
+          if (used.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                chip(
+                  'Any category',
+                  category == null,
+                  () => change(() => category = null),
+                ),
+                for (final c in used)
+                  chip(
+                    c.label,
+                    category == c,
+                    () => change(() => category = c),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -217,6 +250,7 @@ class _ActivityListState extends State<ActivityList> {
             onPressed: () => change(() {
               search.clear();
               kind = Kind.all;
+              category = null;
               when = When.any;
             }),
             child: const Text('Clear search'),

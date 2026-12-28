@@ -173,6 +173,9 @@ void main() {
       for (final c in ['remind', 'remind_at', 'app_lock']) {
         old.db.execute('ALTER TABLE settings DROP COLUMN $c');
       }
+      for (final c in ['category', 'note']) {
+        old.db.execute('ALTER TABLE entries DROP COLUMN $c');
+      }
       for (final c in ['stop', 'changes']) {
         old.db.execute('ALTER TABLE schedules DROP COLUMN $c');
       }
@@ -182,6 +185,28 @@ void main() {
       expect(again.sameAs(sample()), isTrue);
       expect(again.prefs.remind, isEmpty);
       expect(again.prefs.lock, isFalse);
+    });
+    test('categories and notes come back the same and stay fixed', () {
+      final next = sample().copy(
+        plan: sample().plan.spend(
+          'n',
+          Day.parse('2027-01-03'),
+          'Snack',
+          500,
+          category: Category.food,
+          note: 'With Ana',
+        ),
+      );
+      final file = open()..save(next);
+      expect(
+        () => file.db.execute("UPDATE entries SET note = 'x'"),
+        throwsA(isA<Exception>()),
+      );
+      file.close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      final e = again.plan.journal['n']!;
+      expect((e.category, e.note), (Category.food, 'With Ana'));
     });
     test('changed, skipped and stopped dates come back the same', () {
       final day = Day.parse('2027-01-05');
@@ -287,7 +312,7 @@ void main() {
     test('records that do not add up are never shown', () {
       final f = open()..save(sample());
       f.db.execute(
-        "INSERT INTO entries VALUES (99, 'q', '2027-01-02', 'q', NULL, NULL)",
+        "INSERT INTO entries (seq, id, day, title, settles, reverses) VALUES (99, 'q', '2027-01-02', 'q', NULL, NULL)",
       );
       f.db.execute("INSERT INTO lines VALUES ('q', 0, 'cash', 5)");
       expect(f.read, problem);

@@ -369,6 +369,39 @@ class _SetupState extends State<Setup> {
   );
 }
 
+/// The category and note of an entry.
+List<Widget> detailFields(
+  BuildContext context, {
+  required bool income,
+  required Category? category,
+  required ValueChanged<Category?> pick,
+  required TextEditingController note,
+  ValueChanged<String>? typed,
+}) => [
+  heading('Category', size: 18),
+  const SizedBox(height: 8),
+  Wrap(
+    spacing: 8,
+    children: [
+      for (final c in Category.of(income: income))
+        ChoiceChip(
+          label: Text(c.label),
+          selected: category == c,
+          onSelected: (on) => pick(on ? c : null),
+        ),
+    ],
+  ),
+  space,
+  TextField(
+    controller: note,
+    maxLength: Entry.longestNote,
+    minLines: 1,
+    maxLines: 4,
+    onChanged: typed,
+    decoration: const InputDecoration(labelText: 'Note'),
+  ),
+];
+
 /// An amount as a person types it.
 String plainPesos(int amount) =>
     formatPesos(amount).replaceAll(RegExp('[₱,]'), '');
@@ -443,12 +476,16 @@ class EntryForm extends StatefulWidget {
 
   /// The saved bill or pay to edit. Null adds a new one.
   final Occurrence? change;
+
+  /// Shows and adds the receipt photos of the entry with this ID.
+  final Widget Function(String id)? photos;
   const EntryForm(
     this.records,
     this.kind,
     this.save, {
     this.on,
     this.change,
+    this.photos,
     super.key,
   });
   @override
@@ -458,6 +495,12 @@ class EntryForm extends StatefulWidget {
 class _EntryState extends State<EntryForm> {
   final title = TextEditingController(), amount = TextEditingController();
   final other = TextEditingController(), times = TextEditingController();
+  final memo = TextEditingController();
+
+  /// Category, note, date and photos stay folded until they are wanted.
+  bool more = false;
+  Category? category;
+  Day day = today();
   final id = newId();
   late Day? date =
       old?.day ??
@@ -547,6 +590,7 @@ class _EntryState extends State<EntryForm> {
     amount.dispose();
     other.dispose();
     times.dispose();
+    memo.dispose();
     super.dispose();
   }
 
@@ -608,8 +652,26 @@ class _EntryState extends State<EntryForm> {
       );
     }
     return switch (k) {
-      Adding.expense => r.copy(plan: plan.spend(id, today(), name, amount)),
-      Adding.income => r.copy(plan: plan.receive(id, today(), name, amount)),
+      Adding.expense => r.copy(
+        plan: plan.spend(
+          id,
+          day,
+          name,
+          amount,
+          category: category,
+          note: memo.text,
+        ),
+      ),
+      Adding.income => r.copy(
+        plan: plan.receive(
+          id,
+          day,
+          name,
+          amount,
+          category: category,
+          note: memo.text,
+        ),
+      ),
       Adding.bill || Adding.pay => r.copy(
         plan: plan.addSchedule(
           Schedule(
@@ -795,6 +857,41 @@ class _EntryState extends State<EntryForm> {
             ),
           ],
         ],
+        if (k == Adding.expense || k == Adding.income)
+          if (!more)
+            OutlinedButton.icon(
+              onPressed: () => setState(() => more = true),
+              icon: const Icon(Icons.add),
+              label: const Text('Add category, note, date or photo'),
+            )
+          else ...[
+            ...detailFields(
+              context,
+              income: k == Adding.income,
+              category: category,
+              pick: (c) => setState(() => category = c),
+              note: memo,
+            ),
+            space,
+            dateButton(
+              context,
+              day,
+              'Date',
+              false,
+              (d) => setState(() => day = d),
+              past: true,
+            ),
+            if (day < now) ...[
+              const SizedBox(height: 8),
+              note(
+                context,
+                k == Adding.expense
+                    ? 'Your cash goes down now. If you already left this out of your cash, do not add it again.'
+                    : 'Your cash goes up now. If your cash already has this, do not add it again.',
+              ),
+            ],
+            ?widget.photos?.call(id),
+          ],
         if (k == Adding.income && widget.records.plan.nextPayday == null)
           note(
             context,
@@ -1022,14 +1119,17 @@ class _AmendState extends State<AmendForm> {
   late final limit = widget.plan.amendLimit(e.id);
   late final title = TextEditingController(text: e.title);
   late final amount = TextEditingController(text: plainPesos(e.cash.abs()));
+  late final memo = TextEditingController(text: e.note);
   late Day day = e.day;
   late bool income = e.cash > 0;
+  late Category? category = e.category;
   bool busy = false;
   String? error;
   @override
   void dispose() {
     title.dispose();
     amount.dispose();
+    memo.dispose();
     super.dispose();
   }
 
@@ -1042,7 +1142,11 @@ class _AmendState extends State<AmendForm> {
     if (limit != null && n > limit!) {
       return 'Enter an amount up to ${formatPesos(limit!)}.';
     }
-    if ((income ? n : -n) == e.cash && name == e.title && day == e.day) {
+    if ((income ? n : -n) == e.cash &&
+        name == e.title &&
+        day == e.day &&
+        category == e.category &&
+        memo.text.trim() == (e.note ?? '')) {
       return 'Nothing has changed yet.';
     }
     return null;
@@ -1077,6 +1181,7 @@ class _AmendState extends State<AmendForm> {
           title: name,
           day: day,
           income: income,
+          details: (category: category, note: memo.text),
         ),
       ),
     );
@@ -1118,6 +1223,7 @@ class _AmendState extends State<AmendForm> {
                   label: Text(name),
                   selected: income == value,
                   onSelected: (_) => setState(() {
+                    if (income != value) category = null;
                     income = value;
                     error = null;
                   }),
@@ -1138,6 +1244,18 @@ class _AmendState extends State<AmendForm> {
             error = null;
           }),
           past: true,
+        ),
+        space,
+        ...detailFields(
+          context,
+          income: income,
+          category: category,
+          pick: (c) => setState(() {
+            category = c;
+            error = null;
+          }),
+          note: memo,
+          typed: typed,
         ),
         space,
         if (problem == null) note(context, effect),

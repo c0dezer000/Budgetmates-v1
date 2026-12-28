@@ -38,6 +38,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.6 Encrypted backup, restore and full delete | Done, version 0.10.0. Backups are saved and opened through the phone's own file chooser. Tested on the PC with real encrypted files. The file chooser has not been tried on a phone, and no backup has moved between two real phones |
 | 2.7 Receipt photos (T02, C01 to C04 and C10 in part) | Done, version 0.11.0. Photos are added, viewed and deleted from an entry in Activity. The real camera and gallery have not been tried on a phone |
 | 2.8 Edit a saved bill or pay, and skip one date (T07 in part) | Done, version 0.12.0. Tested on the PC, not on a phone |
+| 2.9 Category, note, date and photos while adding an entry (T03) | Done, version 0.13.0. Splitting one entry over several categories waits for the budgets in Phase 6. Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 

@@ -11,6 +11,34 @@ class EntryConflict implements Exception {
   String toString() => 'A different entry already uses the ID $id';
 }
 
+/// What an entry was for.
+enum Category {
+  food('Food'),
+  home('Home'),
+  bills('Bills'),
+  transport('Transport'),
+  health('Health'),
+  family('Family'),
+  school('School'),
+  shopping('Shopping'),
+  personal('Personal'),
+  fun('Fun'),
+  giving('Giving'),
+  salary('Salary', income: true),
+  sideWork('Side work', income: true),
+  gift('Gift', income: true),
+  other('Other');
+
+  final String label;
+  final bool income;
+  const Category(this.label, {this.income = false});
+
+  static List<Category> of({required bool income}) => [
+    for (final c in values)
+      if (c == other || c.income == income) c,
+  ];
+}
+
 /// A saved movement. Entries are never edited or removed.
 final class Entry {
   final String id;
@@ -23,6 +51,8 @@ final class Entry {
 
   /// The entry this one undoes.
   final String? reverses;
+  final Category? category;
+  final String? note;
 
   Entry({
     required this.id,
@@ -31,7 +61,13 @@ final class Entry {
     required List<Line> lines,
     this.settles,
     this.reverses,
-  }) : lines = List.unmodifiable(lines) {
+    this.category,
+    String? note,
+  }) : lines = List.unmodifiable(lines),
+       note = _clean(note) {
+    if ((this.note?.length ?? 0) > longestNote) {
+      throw ArgumentError('The note is too long');
+    }
     if (id.isEmpty) throw ArgumentError('An entry needs an ID');
     if (lines.length < 2 || lines.any((l) => l.amount == 0)) {
       throw ArgumentError('An entry needs two or more amounts that are not 0');
@@ -40,6 +76,10 @@ final class Entry {
       throw ArgumentError('The lines of an entry must add up to 0');
     }
   }
+
+  static const longestNote = 200;
+  static String? _clean(String? s) =>
+      s == null || s.trim().isEmpty ? null : s.trim();
 
   static const _fix = 'fix:';
 
@@ -64,6 +104,8 @@ final class Entry {
       o.title == title &&
       o.settles == settles &&
       o.reverses == reverses &&
+      o.category == category &&
+      o.note == note &&
       o.lines.length == lines.length &&
       Iterable<int>.generate(lines.length).every((i) => o.lines[i] == lines[i]);
 }

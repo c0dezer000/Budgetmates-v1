@@ -262,6 +262,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     if (!failed) {
+      dropDrafts();
       applyChoices();
       if (records?.prefs.lock != true) opened = true;
     }
@@ -310,7 +311,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
 
   String money(int n) => hidden ? '••••' : formatPesos(n);
   void go(int i) => setState(() => tab = i);
-  void sheet(Widget child) => showModalBottomSheet<void>(
+  Future<void> sheet(Widget child) => showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -355,7 +356,33 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
 
   void enter(Adding? kind, {Day? on}) {
     if (kind == null && !shown('use the purchase preview')) return;
-    sheet(EntryForm(r, kind, save, on: on));
+    sheet(
+      EntryForm(
+        r,
+        kind,
+        save,
+        on: on,
+        photos: (id) => Receipts(
+          store: widget.store,
+          phone: widget.phone,
+          entry: id,
+          entries: {id},
+          confirm: confirm,
+          saved: false,
+        ),
+      ),
+    ).then((_) => dropDrafts());
+  }
+
+  /// Photos are saved before their entry. This deletes the ones whose entry
+  /// was never saved.
+  void dropDrafts() {
+    // An entry on its way into the records still needs its photos. The next
+    // start checks again.
+    if (saving || records == null) return;
+    widget.store.keepPhotos({
+      for (final e in plan.journal.entries) e.id,
+    }).ignore();
   }
 
   void settings() {
@@ -587,7 +614,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           : Icons.north_east,
       e.cash > 0 ? 0 : 1,
       e.title,
-      '$state · ${dateLabel(e.day)}',
+      [state, dateLabel(e.day), ?e.category?.label].join(' · '),
       e.cash.abs(),
       crossed: undone,
       onTap: () => entryDetails(e),
@@ -605,6 +632,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       e.cash.abs(),
       e.day,
       about: [
+        ?e.category?.label,
+        ?e.note,
         if (due != null)
           'For the ${due.schedule.flow == Flow.income ? 'pay expected' : 'bill due'} on ${dateLabel(due.day)}.',
         if (old != null)

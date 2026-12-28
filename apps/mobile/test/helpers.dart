@@ -47,6 +47,9 @@ class MemoryRecords implements RecordStore {
 
   @override
   Future<void> removePhoto(String id) async => pictures.remove(id);
+  @override
+  Future<void> keepPhotos(Set<String> entries) async =>
+      pictures.removeWhere((_, p) => !entries.contains(p.$1));
 
   /// The password of the last backup, and what a restore would bring.
   String? password;

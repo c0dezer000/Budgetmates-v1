@@ -246,12 +246,33 @@ final class Plan {
   /// Null when opening cash was never entered.
   int? get cash => opening == null ? null : opening! + journal.balance('cash');
 
-  Plan spend(String id, Day day, String title, int amount) =>
-      _move(id, day, title, amount, 'expense', -1);
-  Plan receive(String id, Day day, String title, int amount) =>
-      _move(id, day, title, amount, 'income', 1);
+  Plan spend(
+    String id,
+    Day day,
+    String title,
+    int amount, {
+    Category? category,
+    String? note,
+  }) => _move(id, day, title, amount, 'expense', -1, category, note);
+  Plan receive(
+    String id,
+    Day day,
+    String title,
+    int amount, {
+    Category? category,
+    String? note,
+  }) => _move(id, day, title, amount, 'income', 1, category, note);
 
-  Plan _move(String id, Day day, String title, int amount, String to, int s) {
+  Plan _move(
+    String id,
+    Day day,
+    String title,
+    int amount,
+    String to,
+    int s,
+    Category? category,
+    String? note,
+  ) {
     if (amount <= 0) throw ArgumentError('The amount must be more than 0');
     return _with(
       journal.post(
@@ -263,6 +284,8 @@ final class Plan {
             (account: 'cash', amount: s * amount),
             (account: to, amount: -s * amount),
           ],
+          category: category,
+          note: note,
         ),
       ),
     );
@@ -281,7 +304,8 @@ final class Plan {
   }
 
   /// Corrects an entry: undoes it on [today] and adds the right one, linked to
-  /// it. History only grows. A payment keeps its bill and its name.
+  /// it. History only grows. A payment keeps its bill and its name. Without
+  /// [details], the category and note stay.
   Plan amend(
     String id,
     Day today, {
@@ -289,6 +313,7 @@ final class Plan {
     String? title,
     Day? day,
     bool? income,
+    ({Category? category, String? note})? details,
   }) {
     final e = journal[id];
     if (e == null || e.reverses != null || e.isCorrection) {
@@ -297,6 +322,8 @@ final class Plan {
     final name = (title ?? e.title).trim(), on = day ?? e.day;
     final arrives = income ?? e.cash > 0;
     final paysFor = e.settles;
+    var (:category, :note) = details ?? (category: e.category, note: e.note);
+    if (!Category.of(income: arrives).contains(category)) category = null;
     if (amount <= 0 || name.isEmpty || on > today) {
       throw ArgumentError('Enter a name, a positive amount and a past date');
     }
@@ -314,6 +341,8 @@ final class Plan {
       day: on,
       title: name,
       settles: paysFor,
+      category: category,
+      note: note,
       lines: [(account: 'cash', amount: cash), (account: other, amount: -cash)],
     );
     // A repeated save is recognised, and a different one is refused.
@@ -321,7 +350,11 @@ final class Plan {
     if (journal.isReversed(id)) {
       throw ArgumentError('This entry was already undone: $id');
     }
-    if (cash == e.cash && name == e.title && on == e.day) {
+    if (cash == e.cash &&
+        name == e.title &&
+        on == e.day &&
+        fixed.category == e.category &&
+        fixed.note == e.note) {
       throw ArgumentError('Nothing changes');
     }
     if (paysFor != null && amount > amendLimit(id)!) {

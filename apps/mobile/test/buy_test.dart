@@ -30,6 +30,8 @@ MemoryRecords paid() => MemoryRecords(
   ),
 );
 
+const due = 'Day of the month it is due';
+
 void main() {
   Future<void> compare(WidgetTester t, {String price = '20000'}) async {
     await t.go('Try price');
@@ -40,6 +42,7 @@ void main() {
   Future<void> offer(WidgetTester t) async {
     await t.fill('Number of installments', '10');
     await t.fill('Each installment', '2200');
+    await t.fill(due, '${today().dayOfMonth}');
   }
 
   testWidgets('three ways side by side, and nothing is saved', (t) async {
@@ -62,8 +65,18 @@ void main() {
     await compare(t, price: '4000');
     await t.fill('Number of installments', '4');
     await t.fill('Each installment', '1100');
+    // Today's date is never filled in for the person.
+    expect(
+      t.widget<TextField>(find.widgetWithText(TextField, due)).controller!.text,
+      '',
+    );
+    expect(
+      find.text('Enter the day of the month it is due, from 1 to 31.'),
+      findsOneWidget,
+    );
+    expect(find.text('Total to pay'), findsNothing);
     final first = today() + 7;
-    await t.fill('Day of the month it is due', '${first.dayOfMonth}');
+    await t.fill(due, '${first.dayOfMonth}');
     expect(find.text('₱4,400'), findsWidgets);
     expect(find.text(dateLabel(first)), findsOneWidget);
     expect(find.text(dateLabel(first.addMonths(3))), findsOneWidget);
@@ -123,6 +136,49 @@ void main() {
     await compare(t);
     expect(find.textContaining('Still missing in your plan'), findsOneWidget);
     expect(find.text('I paid cash'), findsNothing);
+  });
+
+  testWidgets('missing pay can be added without losing the offer', (t) async {
+    final store = MemoryRecords(records());
+    await t.open(store);
+    await compare(t, price: '4000');
+    await offer(t);
+    expect(find.textContaining('does not guess your pay'), findsOneWidget);
+    await t.go('Add pay');
+    await t.fill('Name', 'Salary');
+    await t.fill('Amount', '10000');
+    final other = (today() + 13).dayOfMonth == 5 ? 20 : 5;
+    await t.fill('Other day of the month', '$other');
+    await t.go('Save pay');
+    expect(store.value!.plan.schedules.last.amount, 1000000);
+    // Back on the same comparison, now with an answer.
+    expect(find.text('None in a year'), findsNothing);
+    expect(find.textContaining('does not guess your pay'), findsNothing);
+    expect(find.text('Total to pay'), findsOneWidget);
+    expect(find.text('₱22,000'), findsWidgets);
+    expect(find.text('I paid cash'), findsOneWidget);
+    expect(store.saves, 1);
+  });
+
+  testWidgets('a cost to keep it needs a due day, cash alone does not', (
+    t,
+  ) async {
+    await t.open(paid());
+    await compare(t, price: '100');
+    expect(find.text('I paid cash'), findsOneWidget);
+    await t.fill('Monthly cost to keep it (optional)', '50');
+    expect(
+      find.text('Enter the day of the month it is due, from 1 to 31.'),
+      findsOneWidget,
+    );
+    await t.fill(due, '32');
+    expect(find.text('I paid cash'), findsNothing);
+    await t.fill(due, '5');
+    expect(find.text('I paid cash'), findsOneWidget);
+  });
+
+  testWidgets('missing pay fits every size', (t) async {
+    await t.everySize(() => MemoryRecords(records()), () => compare(t));
   });
 
   testWidgets('a wrong offer is explained', (t) async {

@@ -79,6 +79,15 @@ void main() {
     await t.open(MemoryRecords(records()));
     await open(t);
     expect(find.textContaining('Still missing in your plan'), findsOneWidget);
+    expect(find.textContaining('does not guess your pay'), findsOneWidget);
+    await t.go('Add pay');
+    await t.fill('Name', 'Salary');
+    await t.fill('Amount', '10000');
+    final other = (today() + 13).dayOfMonth == 5 ? 20 : 5;
+    await t.fill('Other day of the month', '$other');
+    await t.go('Save pay');
+    expect(find.textContaining('Still missing'), findsNothing);
+    expect(find.text('Your bills and buffer stay covered.'), findsOneWidget);
   });
 
   testWidgets('a wrong amount is not treated as 0', (t) async {

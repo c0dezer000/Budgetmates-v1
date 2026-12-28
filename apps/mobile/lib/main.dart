@@ -430,9 +430,14 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     return !hidden;
   }
 
-  void enter(Adding? kind, {Day? on, String? draft}) {
+  Future<Records> addPay() async {
+    await enter(Adding.pay);
+    return r;
+  }
+
+  Future<void> enter(Adding? kind, {Day? on, String? draft}) async {
     if (kind == null && !shown('use the purchase preview')) return;
-    sheet(
+    await sheet(
       EntryForm(
         r,
         kind,
@@ -443,6 +448,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           CompareSheet(
             r,
             save,
+            addPay: addPay,
             price: price,
             later: (name, target, day) =>
                 sheet(GoalForm(save, name: name, target: target, day: day)),
@@ -457,7 +463,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           saved: false,
         ),
       ),
-    ).then((_) => findDrafts());
+    );
+    await findDrafts();
   }
 
   /// Entries whose photos were saved before the entry itself.
@@ -892,7 +899,13 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   }
 
   void whatIf() => sheet(
-    WhatIfSheet(live: live, money: money, move: editDue, goal: openGoal),
+    WhatIfSheet(
+      live: live,
+      money: money,
+      move: editDue,
+      goal: openGoal,
+      addPay: () => enter(Adding.pay),
+    ),
   );
 
   void installments() => sheet(
@@ -997,7 +1010,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           if (!shown('compare ways to buy')) return;
           closeSheet(c);
           final g = goalOf(id);
-          sheet(CompareSheet(r, save, price: g.target, goal: g));
+          sheet(
+            CompareSheet(r, save, addPay: addPay, price: g.target, goal: g),
+          );
         },
         remove: () async {
           final saved = plan.savedFor(id), entry = newId();

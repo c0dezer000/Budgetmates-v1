@@ -16,11 +16,13 @@ class WhatIfSheet extends StatefulWidget {
   /// Opens a bill to change its date, or a goal to take money back.
   final ValueChanged<Occurrence> move;
   final ValueChanged<String> goal;
+  final VoidCallback addPay;
   const WhatIfSheet({
     required this.live,
     required this.money,
     required this.move,
     required this.goal,
+    required this.addPay,
     super.key,
   });
   @override
@@ -138,10 +140,7 @@ class _WhatIfState extends State<WhatIfSheet> {
           if (need == null)
             note(context, 'Check the emergency amount.')
           else if (f == null)
-            note(
-              context,
-              'Still missing in your plan: ${tried.missing.join(', ')}.',
-            )
+            ...stillMissing(context, tried.missing, widget.addPay)
           else
             ...result(records, f, w),
         ],

@@ -51,6 +51,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 4.1 Accessibility and speed: labels, button size and contrast on every tested screen in light and dark at 320, 390 and 430 with large text; ten years of entries (K05) | Done in tests, version 0.23.0. A real screen reader and a real phone are still to do |
 | 4.2 Release setup: privacy policy in the app, store text, release steps, tester tasks, signing setup (D05, D07, D11, D12, K08) | Prepared. The release build stops in Android's lint tool until Java 21 is installed. Without that one step it builds, unsigned. Key, store account, closed test and store text need the owner |
 | 4.3 Phone check of 0.23.0 with a backup and restore | Done on 29 December 2026 on the POCO X6 Pro, dark mode, test data. Updating from 0.3.0 kept the plan at ₱2,800. A backup was saved to Download and is not readable. A ₱100 expense gave ₱2,700, and restoring gave ₱2,800 with a newly encrypted records file. Ways to buy gave the right sums for ₱4,000 cash or 4 payments of ₱1,100. No app errors in the log. Not seen on the phone: Activity after the restore, a backup with photos, a second phone, goals, installment plans, What if?, reminders, app lock, camera and light mode |
+| 4.4 Fixes from the phone check | Done, version 0.23.1. Ways to buy and What if? say why pay is needed and have an Add pay button. What was typed stays, and the answer uses the new pay. The due day starts empty and is asked for when there is an installment offer or a monthly cost. Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -200,9 +201,6 @@ The database is now version 8. Refunds, accounts, alert choices and the history 
 - An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. The same answers are now shared JSON cases in `packages/money/cases`.
 
 ## Open problems
-
-- Found in the phone check: Ways to buy and What if? say "Still missing in your plan: pay amount" without a reason or a way to add it.
-- Found in the phone check: the installment due day starts as today, so the first payment falls on the purchase day unless it is changed. It should start empty or be easier to notice.
 
 In the Claude app on this PC, Java fails with "Unable to establish loopback connection" unless JAVA_TOOL_OPTIONS sets `-Djdk.net.unixdomain.tmpdir` to a short folder. Builds started here need it.
 

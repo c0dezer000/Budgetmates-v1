@@ -17,11 +17,15 @@ class CompareSheet extends StatefulWidget {
   /// The goal this is for. Buying uses its money and closes it.
   final Goal? goal;
 
+  /// Lets the person add pay, then gives the records as they are after that.
+  final Future<Records> Function() addPay;
+
   /// Keeps the item as a goal, to decide later.
   final void Function(String name, int target, Day? day)? later;
   const CompareSheet(
     this.records,
     this.save, {
+    required this.addPay,
     this.price,
     this.goal,
     this.later,
@@ -43,7 +47,8 @@ class _CompareState extends State<CompareSheet> {
   final count = TextEditingController(), monthly = TextEditingController();
   final last = TextEditingController(), down = TextEditingController();
   final running = TextEditingController();
-  late final dueDay = TextEditingController(text: '${today().dayOfMonth}');
+  // Starts empty: a day filled in here is easy to miss and moves every payment.
+  final dueDay = TextEditingController();
 
   /// Days from today until the purchase.
   int later = 0;
@@ -78,8 +83,21 @@ class _CompareState extends State<CompareSheet> {
   /// The goal's money is back in cash, because this is what it was for.
   Plan _freed(Plan p) =>
       goal == null ? p : p.closeGoal('$id-goal', today(), goal!.id);
-  late final plan = _freed(widget.records.plan);
-  int get saved => goal == null ? 0 : widget.records.plan.savedFor(goal!.id);
+  late Records records = widget.records;
+  late Plan plan = _freed(records.plan);
+  int get saved => goal == null ? 0 : records.plan.savedFor(goal!.id);
+
+  /// What was typed stays, and is checked again with the new pay.
+  Future<void> addPay() async {
+    final now = await widget.addPay();
+    if (!mounted) return;
+    setState(() {
+      records = now;
+      plan = _freed(now.plan);
+      _safe.clear();
+    });
+  }
+
   bool _typed(TextEditingController c) => c.text.trim().isNotEmpty;
 
   /// The first field that is not right. Null when all of them are.
@@ -94,9 +112,19 @@ class _CompareState extends State<CompareSheet> {
         return 'Check the $label.';
       }
     }
+    return (financed ? _offerProblem(cost) : null) ?? _dueProblem;
+  }
+
+  String? get _dueProblem {
+    final keeps = (parseCentavos(running.text) ?? 0) > 0;
+    if (!financed && !keeps && !_typed(dueDay)) return null;
     final day = int.tryParse(dueDay.text.trim()) ?? 0;
-    if (day < 1 || day > 31) return 'Enter a day of the month from 1 to 31.';
-    if (!financed) return null;
+    return day < 1 || day > 31
+        ? 'Enter the day of the month it is due, from 1 to 31.'
+        : null;
+  }
+
+  String? _offerProblem(int cost) {
     final n = int.tryParse(count.text.trim()) ?? 0;
     if (n < 1 || n > 120) return 'Enter 1 to 120 installments.';
     if ((parseCentavos(monthly.text) ?? 0) <= 0) {
@@ -115,7 +143,8 @@ class _CompareState extends State<CompareSheet> {
       _typed(count) || _typed(monthly) || _typed(last) || _typed(down);
 
   Purchase _purchase({required bool loan, required Day day}) {
-    final due = int.parse(dueDay.text.trim());
+    // Only cash without a monthly cost has no due day, and never uses it.
+    final due = int.tryParse(dueDay.text.trim()) ?? day.dayOfMonth;
     final keep = parseCentavos(running.text) ?? 0;
     return Purchase(
       day: day,
@@ -415,7 +444,7 @@ class _CompareState extends State<CompareSheet> {
       if (wrong != null)
         note(context, wrong)
       else if (missing.isNotEmpty)
-        note(context, 'Still missing in your plan: ${missing.join(', ')}.')
+        ...stillMissing(context, missing, addPay)
       else if (cash != null) ...[
         heading(
           later == 0

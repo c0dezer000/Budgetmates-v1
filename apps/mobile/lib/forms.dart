@@ -16,6 +16,24 @@ void closeSheet(BuildContext c) {
   if (c.mounted && (ModalRoute.of(c)?.isCurrent ?? false)) Navigator.pop(c);
 }
 
+/// Names what a look past payday still needs, and offers to add missing pay.
+List<Widget> stillMissing(
+  BuildContext context,
+  List<String> missing,
+  VoidCallback addPay,
+) => [
+  note(context, 'Still missing in your plan: ${missing.join(', ')}.'),
+  if (missing.contains('pay amount')) ...[
+    const SizedBox(height: 8),
+    note(
+      context,
+      'Budgetmates does not guess your pay. Add a pay you can count on to see what happens after payday.',
+    ),
+    space,
+    FilledButton(onPressed: addPay, child: const Text('Add pay')),
+  ],
+];
+
 /// What a form adds.
 enum Adding { expense, income, bill, pay, goal }
 

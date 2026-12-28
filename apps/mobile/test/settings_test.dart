@@ -91,13 +91,13 @@ void main() {
     await t.go('Save changes');
     await settings(t);
     await t.go('History of changes');
-    expect(find.text('Buffer: ₱1,000 → ₱2,000'), findsOneWidget);
+    expect(find.text('Buffer: ₱1,000 to ₱2,000'), findsOneWidget);
     await t.quit();
     await t.pumpWidget(
       MaterialApp(home: Material(child: EditsSheet(store, (_) => '••••'))),
     );
     await t.pumpAndSettle();
-    expect(find.text('Buffer: •••• → ••••'), findsOneWidget);
+    expect(find.text('Buffer: •••• to ••••'), findsOneWidget);
     expect(find.textContaining('₱'), findsNothing);
   });
 

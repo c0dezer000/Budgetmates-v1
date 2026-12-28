@@ -138,7 +138,7 @@ class _EditsState extends State<EditsSheet> {
                 Text(
                   [
                     '${x.field.replaceAllMapped(_date, (m) => dateLabel(Day.parse(m[0]!)))}: ',
-                    if (x.before != null) '${value(x, x.before)} → ',
+                    if (x.before != null) '${value(x, x.before)} to ',
                     value(x, x.after),
                   ].join(),
                 ),

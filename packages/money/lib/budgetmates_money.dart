@@ -16,3 +16,4 @@ export 'src/purchase.dart';
 export 'src/savings.dart';
 export 'src/reminders.dart';
 export 'src/schedule.dart';
+export 'src/what_if.dart';

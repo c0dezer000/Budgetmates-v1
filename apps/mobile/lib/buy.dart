@@ -16,11 +16,15 @@ class CompareSheet extends StatefulWidget {
 
   /// The goal this is for. Buying uses its money and closes it.
   final Goal? goal;
+
+  /// Keeps the item as a goal, to decide later.
+  final void Function(String name, int target, Day? day)? later;
   const CompareSheet(
     this.records,
     this.save, {
     this.price,
     this.goal,
+    this.later,
     super.key,
   });
   @override
@@ -261,6 +265,20 @@ class _CompareState extends State<CompareSheet> {
             formatPesos(each.each),
           ),
         line('Cost over 12 months', formatPesos(cash.purchase.totalOver(12))),
+      ],
+      if (widget.later != null && goal == null) ...[
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: () {
+            closeSheet(context);
+            widget.later!(
+              name.text.trim(),
+              needed,
+              day == null || day == now ? null : day,
+            );
+          },
+          child: const Text('Keep it as a goal'),
+        ),
       ],
     ]);
   }

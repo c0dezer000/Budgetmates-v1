@@ -26,6 +26,7 @@ import 'receipts.dart';
 import 'reminders.dart';
 import 'settings.dart';
 import 'style.dart';
+import 'what_if.dart';
 
 void main() =>
     runApp(Budgetmates(store: DeviceRecords(), phone: DevicePhone()));
@@ -438,7 +439,15 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         save,
         on: on,
         draft: draft,
-        compare: (price) => sheet(CompareSheet(r, save, price: price)),
+        compare: (price) => sheet(
+          CompareSheet(
+            r,
+            save,
+            price: price,
+            later: (name, target, day) =>
+                sheet(GoalForm(save, name: name, target: target, day: day)),
+          ),
+        ),
         photos: (id) => Receipts(
           store: widget.store,
           phone: widget.phone,
@@ -879,6 +888,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     );
   }
 
+  void whatIf() => sheet(
+    WhatIfSheet(live: live, money: money, move: editDue, goal: openGoal),
+  );
+
   void installments() => sheet(
     InstallmentsSheet(
       live: live,
@@ -1254,6 +1267,25 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             },
             child: const Text('Edit'),
           ),
+          if (!pay && item.due > clock + 31) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () {
+                if (!shown('save for this bill')) return;
+                closeSheet(sheet);
+                this.sheet(
+                  GoalForm(
+                    save,
+                    name: item.name,
+                    target: left,
+                    day: item.due,
+                    about: 'Set a little aside on each payday, so this bill does not hit all at once. Take the money back when you pay it.',
+                  ),
+                );
+              },
+              child: const Text('Save for this bill'),
+            ),
+          ],
           if (repeats) ...[
             const SizedBox(height: 8),
             OutlinedButton(
@@ -1654,6 +1686,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               onPressed: installments,
               child: const Text('Installments'),
             ),
+            OutlinedButton(onPressed: whatIf, child: const Text('What if?')),
             OutlinedButton(
               onPressed: income,
               child: const Text('Income by month'),

@@ -137,7 +137,7 @@ final class PurchaseCheck {
 }
 
 /// Pay without an amount would make every later day look short.
-List<String> _missingFor(Plan plan) => [
+List<String> missingForLater(Plan plan) => [
   ...missingFor(plan),
   if (plan.nextPayday != null &&
       !plan.schedules.any((s) => s.flow == Flow.income && s.reliable))
@@ -146,7 +146,7 @@ List<String> _missingFor(Plan plan) => [
 
 PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
   _notPast(today, p.day);
-  final missing = _missingFor(plan);
+  final missing = missingForLater(plan);
   if (missing.isNotEmpty) return PurchaseCheck._(missing, null, null);
   final end = p._end, before = forecast(plan, today, end)!;
   return PurchaseCheck._(const [], before, _with(before, p, end));
@@ -155,7 +155,7 @@ PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
 /// The first day, within [months], when buying never touches the buffer from
 /// that day on. Null when there is no such day, or when data is missing.
 Day? earliestSafeDay(Plan plan, Day today, Purchase p, {int months = 12}) {
-  if (_missingFor(plan).isNotEmpty) return null;
+  if (missingForLater(plan).isNotEmpty) return null;
   final last = today.addMonths(months);
   final all = forecast(plan, today, p.on(last)._end)!;
   for (var day = today; day <= last; day += 1) {

@@ -115,11 +115,13 @@ class GoalForm extends StatefulWidget {
   final Goal? old;
   final String? name, about;
   final int? target;
+  final Day? day;
   const GoalForm(
     this.save, {
     this.old,
     this.name,
     this.target,
+    this.day,
     this.about,
     super.key,
   });
@@ -137,7 +139,7 @@ class _GoalFormState extends State<GoalForm> {
       null => '',
     },
   );
-  late Day? day = old?.day;
+  late Day? day = old?.day ?? widget.day;
   bool busy = false;
   String? error;
   @override

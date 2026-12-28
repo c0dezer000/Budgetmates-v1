@@ -13,7 +13,7 @@ Updated 28 December 2026. Current phase: 1, money core. Phase 0 is built, but it
 | 0.5 Packages and lockfiles | Done. Prisma removed, ESLint 10, secure storage 11.2, material_ui, both lockfiles |
 | 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean and all app tests pass |
 | 0.7 CI file | Done. Both jobs, server and app, passed on GitHub in pull request 4. Its steps catch deliberate mistakes locally |
-| 0.8 Run on the owner's phone | Main check passed on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. The owner saw ₱2,450 after a ₱350 expense. Not confirmed on the phone, skipped by the owner: the reversal in Activity, the ₱4,000 purchase, light mode. The reversal and purchase pass in the automated tests. Repeat all three on the phone in Phase 1 |
+| 0.8 Run on the owner's phone | Main check passed on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. The owner saw ₱2,450 after a ₱350 expense. The checks skipped here passed later, in 1.5 |
 
 First test run: 7 of 8 failed. Six found a real bug, where Save used the amount from the last drawn frame instead of the one in the box. That is fixed. One used a wide test window that hid the welcome button, so the test now uses a phone size.
 
@@ -24,10 +24,10 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | Task | State |
 |---|---|
 | 1.1 Money engine | Done in `packages/money` |
-| 1.2 Encrypted database and safe move of the v1 plan | Done in `apps/mobile/lib/data`. Not yet run on a phone |
-| 1.3 Connect the app to the engine and database | Done, version 0.2.0. Every screen uses the engine and the encrypted records. budget.dart is now data/old_plan.dart and only reads old plans. vault.dart is gone. Tested on the PC with real files, not on a phone |
-| 1.4 Repeating pay and bills, part payments and cash correction on screen | Done, version 0.3.0. Tested on the PC, not on a phone |
-| 1.5 Repeat the skipped phone checks | Next, with the owner. Also check that the old plan on the phone moves and still shows its amount |
+| 1.2 Encrypted database and safe move of the v1 plan | Done in `apps/mobile/lib/data`. The database runs on the phone, and its file does not start with readable text. The move itself is tested on the PC only |
+| 1.3 Connect the app to the engine and database | Done, version 0.2.0. Every screen uses the engine and the encrypted records. budget.dart is now data/old_plan.dart and only reads old plans. vault.dart is gone. Runs on the phone as part of 0.3.0 |
+| 1.4 Repeating pay and bills, part payments and cash correction on screen | Done, version 0.3.0. These new features are tested on the PC, not on a phone |
+| 1.5 Repeat the skipped phone checks | Done on 28 December 2026 with version 0.3.0 on the POCO X6 Pro. A new install opened empty. ₱15,000 cash, a ₱1,000 buffer and three bills gave ₱2,800. Undo restored the cash and kept both entries. A ₱4,000 price gave a ₱1,200 buffer gap on Jan 7 and lowest cash of −₱200, and Home still said ₱2,800 after. Light and dark mode both work. The owner entered the ₱350 expense, but ₱2,450 was not seen in a screenshot |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -102,7 +102,8 @@ Seen in drawn screens and on the phone:
 - Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer.
 - A damaged plan now shows Retry and is never overwritten. There is still no way to recover it until backup and restore in Phase 2.
 - Release builds are still signed with the debug key. Phase 4 needs a real signing key, kept outside the repository. Never publish a release build before that.
-- The phone test used ₱14,000 cash and a ₱0 buffer, not ₱15,000 and ₱1,000. Both give ₱2,800.
+- The first phone test used ₱14,000 cash and a ₱0 buffer. The 0.3.0 test used the ₱15,000 and ₱1,000 of the plan.
+- The old app was uninstalled before 0.3.0 was installed, so its test plan was lost and the move from the first version could not be tried on the phone.
 - White cards on Activity, Planner and Goals come at the start of Phase 2.
 - An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. The same answers are now shared JSON cases in `packages/money/cases`.
 

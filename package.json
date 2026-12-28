@@ -1,0 +1,6 @@
+{
+ "name":"budgetmates","version":"0.1.0","private":true,
+ "workspaces":["apps/api","packages/*"],
+ "scripts":{"test":"node --test packages/financial-engine/test.mjs"},
+ "devDependencies":{"prisma":"6.19.0"}
+}

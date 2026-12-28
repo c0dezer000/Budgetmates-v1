@@ -9,6 +9,9 @@ final class Plan {
 
   /// Cash to leave untouched. Null means it was never entered.
   final int? buffer;
+
+  /// A payday entered without an amount. Pay schedules replace it.
+  final Day? nextPayday;
   final List<Schedule> schedules;
   final Journal journal;
   final Map<String, Schedule> _byId;
@@ -17,17 +20,24 @@ final class Plan {
   Plan({
     int? opening,
     int? buffer,
+    Day? nextPayday,
     Iterable<Schedule> schedules = const [],
     Journal? journal,
   }) : this._(
          opening,
          buffer,
+         nextPayday,
          List.unmodifiable(schedules),
          journal ?? Journal(),
        );
 
-  Plan._(this.opening, this.buffer, this.schedules, this.journal)
-    : _byId = {for (final s in schedules) s.id: s},
+  Plan._(
+    this.opening,
+    this.buffer,
+    this.nextPayday,
+    this.schedules,
+    this.journal,
+  ) : _byId = {for (final s in schedules) s.id: s},
       _settled = _settledIn(journal) {
     if ((opening ?? 0) < 0 || (buffer ?? 0) < 0) {
       throw ArgumentError('Opening cash and buffer cannot be below 0');
@@ -46,8 +56,9 @@ final class Plan {
     return paid;
   }
 
-  Plan _with(Journal j) =>
-      identical(j, journal) ? this : Plan._(opening, buffer, schedules, j);
+  Plan _with(Journal j) => identical(j, journal)
+      ? this
+      : Plan._(opening, buffer, nextPayday, schedules, j);
 
   /// Null when opening cash was never entered.
   int? get cash => opening == null ? null : opening! + journal.balance('cash');

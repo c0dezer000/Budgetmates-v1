@@ -19,6 +19,19 @@ final class Repeat {
   final List<int> monthDays;
   const Repeat._(this.everyDays, this.monthDays);
 
+  /// Rebuilds a saved rule from [everyDays] and [monthDays].
+  factory Repeat.saved(int? everyDays, List<int> monthDays) {
+    if (monthDays.isNotEmpty && everyDays == null) {
+      return Repeat.monthly(monthDays);
+    }
+    return switch (everyDays) {
+      null => once,
+      7 when monthDays.isEmpty => weekly,
+      14 when monthDays.isEmpty => everyTwoWeeks,
+      _ => throw FormatException('Unknown repeat rule', everyDays),
+    };
+  }
+
   static const once = Repeat._(null, []);
   static const weekly = Repeat._(7, []);
   static const everyTwoWeeks = Repeat._(14, []);

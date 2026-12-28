@@ -8,10 +8,15 @@ environment:
   flutter: '>=3.50.0'
 
 dependencies:
+  budgetmates_money:
+    path: ../../packages/money
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
   material_ui: ^1.1.0
+  meta: ^1.18.0
+  path_provider: ^2.1.7
+  sqlite3: ^3.9.4
 
 dev_dependencies:
   flutter_lints: ^6.0.0
@@ -19,6 +24,12 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+
+# The encrypted build of SQLite. lib/data/records.dart refuses to run without it.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
 
 flutter:
   uses-material-design: true

@@ -24,12 +24,22 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | Task | State |
 |---|---|
 | 1.1 Money engine | Done in `packages/money`. The app does not use it yet |
-| 1.2 Encrypted database and safe move of the v1 plan | Next. New packages need checking first |
-| 1.3 Connect the app to the engine and database | After 1.2. Removes the old rules in budget.dart |
+| 1.2 Encrypted database and safe move of the v1 plan | Done in `apps/mobile/lib/data`. The app does not use it yet, and it has not run on a phone |
+| 1.3 Connect the app to the engine and database | Next. Screens stop using the rules in budget.dart, which then only reads old plans. Delete plan must call `RecordBook.erase`. Damaged records need a clear message, not only Retry |
 | 1.4 Repeating pay and bills, part payments and cash correction on screen | After 1.3 |
 | 1.5 Repeat the skipped phone checks | After 1.4 |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
+
+How records are kept:
+
+- `sqlite3` 3.9 with its SQLite3MultipleCiphers build, chosen in pubspec.yaml. The app checks at start that encryption is really there. drift was not needed.
+- The random key is in secure storage. A missing key or file is reported. The app never makes a new one over existing records.
+- Every save is complete or changes nothing. The database itself refuses edits to saved history.
+- To change the tables, add a new step to `_versions` in records.dart. Never edit a released step.
+- The v1 plan is checked against its old totals, saved, then read back. The old copy leaves secure storage only on a later start. Its full text stays in the database.
+- v1 never stored when an entry was undone, so moved undo entries use the original day.
+- v1 has a payday but no pay amount. Until payday still works, and purchase checks past payday name the missing pay amount.
 
 Rules to know:
 
@@ -74,7 +84,6 @@ Seen in drawn screens and on the phone:
 - The phone test used ₱14,000 cash and a ₱0 buffer, not ₱15,000 and ₱1,000. Both give ₱2,800.
 - Change the due-on-payday rule in Phase 1 with a test first. The current app test expects such bills to be excluded.
 - White cards on Activity, Planner and Goals come at the start of Phase 2.
-- For the encrypted database, sqlcipher_flutter_libs is obsolete. The sqlite3 3.x package can bundle SQLite3MultipleCiphers. Check the current drift encryption page first.
 - An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. It was a throwaway script, so Phase 1 still needs the shared JSON cases.
 
 ## Open problems

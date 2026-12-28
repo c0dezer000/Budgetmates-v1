@@ -17,6 +17,9 @@ Repeat repeat(Object? v) => switch (v) {
 Plan plan(Json m) => Plan(
   opening: m['opening'] as int?,
   buffer: m['buffer'] as int?,
+  nextPayday: m['nextPayday'] == null
+      ? null
+      : Day.parse(m['nextPayday'] as String),
   schedules: [
     for (final s in (m['schedules'] as List<dynamic>).cast<Json>())
       Schedule(
@@ -120,6 +123,14 @@ Json answer(Json c, Plan p, Day today) {
         'safeDay': earliestSafeDay(p, today, q)?.toString(),
         'premium': q.premium,
         'total': q.totalOver(12),
+      });
+    case 'purchase check':
+      final q = purchase(c['purchase'] as Json);
+      final check = checkPurchase(p, today, q);
+      facts.addAll({
+        'missing': check.missing,
+        'safe': check.safe,
+        'safeDay': earliestSafeDay(p, today, q)?.toString(),
       });
     case 'due':
       final months = want['months'] as Json;

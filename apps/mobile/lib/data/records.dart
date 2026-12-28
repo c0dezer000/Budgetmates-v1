@@ -1,0 +1,320 @@
+import 'dart:io';
+
+import 'package:budgetmates_money/budgetmates_money.dart';
+import 'package:meta/meta.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+/// A savings target. It does not reserve money yet.
+final class Goal {
+  final String id;
+  final String name;
+  final int target;
+  final Day day;
+  final bool removed;
+  const Goal(this.id, this.name, this.target, this.day, {this.removed = false});
+}
+
+/// Everything one person has saved.
+final class Records {
+  final String name;
+  final Plan plan;
+  final List<Goal> goals;
+
+  /// The untouched text of the first app version's plan, if it was moved.
+  final String? original;
+  const Records(this.name, this.plan, {this.goals = const [], this.original});
+
+  /// The rows to store. Two records are the same when their rows are.
+  Map<String, List<List<Object?>>> get rows => {
+    'settings': [
+      [
+        1,
+        name,
+        plan.opening,
+        plan.buffer,
+        plan.nextPayday?.toString(),
+        original,
+      ],
+    ],
+    'schedules': [
+      for (final s in plan.schedules)
+        [
+          s.id,
+          s.name,
+          s.flow.name,
+          s.amount,
+          '${s.first}',
+          s.repeat.everyDays,
+          s.repeat.monthDays.join(','),
+          s.times,
+          s.until?.toString(),
+          s.finalAmount,
+          s.reliable ? 1 : 0,
+        ],
+    ],
+    'entries': [
+      for (final (i, e) in plan.journal.entries.indexed)
+        [i, e.id, '${e.day}', e.title, e.settles, e.reverses],
+    ],
+    'lines': [
+      for (final e in plan.journal.entries)
+        for (final (i, l) in e.lines.indexed) [e.id, i, l.account, l.amount],
+    ],
+    'goals': [
+      for (final g in goals)
+        [g.id, g.name, g.target, '${g.day}', g.removed ? 1 : 0],
+    ],
+  };
+
+  bool sameAs(Records other) => '$rows' == '${other.rows}';
+}
+
+/// The saved records cannot be used. Nothing was changed.
+class RecordsProblem implements Exception {
+  final String message;
+  const RecordsProblem(this.message);
+  @override
+  String toString() => message;
+}
+
+/// Each step upgrades the database by one version. Never edit a released step.
+const _versions = [
+  '''
+  CREATE TABLE settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    name TEXT NOT NULL,
+    opening INTEGER CHECK (opening >= 0),
+    buffer INTEGER CHECK (buffer >= 0),
+    next_payday TEXT,
+    original TEXT
+  ) STRICT;
+  CREATE TABLE schedules (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    flow TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    first TEXT NOT NULL,
+    every_days INTEGER,
+    month_days TEXT NOT NULL,
+    times INTEGER CHECK (times > 0),
+    until TEXT,
+    final_amount INTEGER CHECK (final_amount > 0),
+    reliable INTEGER NOT NULL CHECK (reliable IN (0, 1))
+  ) STRICT;
+  CREATE TABLE entries (
+    seq INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    day TEXT NOT NULL,
+    title TEXT NOT NULL,
+    settles TEXT,
+    reverses TEXT UNIQUE REFERENCES entries (id)
+  ) STRICT;
+  CREATE TABLE lines (
+    entry TEXT NOT NULL REFERENCES entries (id),
+    n INTEGER NOT NULL,
+    account TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount <> 0),
+    PRIMARY KEY (entry, n)
+  ) STRICT;
+  CREATE TABLE goals (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    target INTEGER NOT NULL CHECK (target > 0),
+    day TEXT NOT NULL,
+    removed INTEGER NOT NULL CHECK (removed IN (0, 1))
+  ) STRICT;
+  CREATE TRIGGER entries_stay BEFORE UPDATE ON entries
+    BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
+  CREATE TRIGGER entries_kept BEFORE DELETE ON entries
+    BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
+  CREATE TRIGGER lines_stay BEFORE UPDATE ON lines
+    BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
+  CREATE TRIGGER lines_kept BEFORE DELETE ON lines
+    BEGIN SELECT RAISE(ABORT, 'History cannot be changed'); END;
+  ''',
+];
+
+/// The encrypted file. Every save happens completely or not at all.
+final class RecordFile {
+  @visibleForTesting
+  final Database db;
+  RecordFile._(this.db);
+
+  static final _key = RegExp(r'^[0-9a-f]{64}$');
+
+  /// Opens or creates the file. Throws when it is damaged, newer than this app
+  /// or locked with another key, and leaves the file as it was.
+  factory RecordFile.open(File file, String key) {
+    if (!_key.hasMatch(key)) throw const RecordsProblem('The key is damaged');
+    final db = sqlite3.open(file.path);
+    try {
+      // Plain SQLite would ignore the key and store readable text.
+      if (db.select('PRAGMA cipher').isEmpty) {
+        throw const RecordsProblem('Encryption is not available');
+      }
+      db.execute("PRAGMA key = '$key'");
+      final check = db.select('PRAGMA quick_check');
+      if (check.length != 1 || check.single.values.single != 'ok') {
+        throw const RecordsProblem('The records are damaged');
+      }
+      db.execute('PRAGMA foreign_keys = ON');
+      db.execute('PRAGMA synchronous = EXTRA');
+      _upgrade(db);
+      return RecordFile._(db);
+    } on SqliteException {
+      db.close();
+      throw const RecordsProblem('The records could not be opened');
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
+  }
+
+  static void _upgrade(Database db) {
+    final now = db.userVersion;
+    if (now > _versions.length) {
+      throw const RecordsProblem('These records need a newer app version');
+    }
+    for (var v = now; v < _versions.length; v++) {
+      _whole(db, () {
+        db.execute(_versions[v]);
+        db.userVersion = v + 1;
+      });
+    }
+  }
+
+  static void _whole(Database db, void Function() work) {
+    db.execute('BEGIN IMMEDIATE');
+    try {
+      work();
+      db.execute('COMMIT');
+    } catch (_) {
+      // Some errors already ended the transaction.
+      if (!db.autocommit) db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  List<List<Object?>> _all(String table, String order) => [
+    for (final r in db.select('SELECT * FROM $table ORDER BY $order')) r.values,
+  ];
+
+  /// Null when nothing was saved yet.
+  Records? read() {
+    final settings = _all('settings', 'id');
+    if (settings.isEmpty) return null;
+    try {
+      final s = settings.single;
+      final lines = <String, List<Line>>{};
+      for (final r in _all('lines', 'entry, n')) {
+        (lines[r[0]! as String] ??= []).add((
+          account: r[2]! as String,
+          amount: r[3]! as int,
+        ));
+      }
+      return Records(
+        s[1]! as String,
+        Plan(
+          opening: s[2] as int?,
+          buffer: s[3] as int?,
+          nextPayday: _day(s[4]),
+          schedules: [
+            for (final r in _all('schedules', 'rowid'))
+              Schedule(
+                id: r[0]! as String,
+                name: r[1]! as String,
+                flow: Flow.values.byName(r[2]! as String),
+                amount: r[3]! as int,
+                first: Day.parse(r[4]! as String),
+                repeat: Repeat.saved(r[5] as int?, [
+                  for (final d in (r[6]! as String).split(','))
+                    if (d.isNotEmpty) int.parse(d),
+                ]),
+                times: r[7] as int?,
+                until: _day(r[8]),
+                finalAmount: r[9] as int?,
+                reliable: r[10] == 1,
+              ),
+          ],
+          journal: Journal([
+            for (final r in _all('entries', 'seq'))
+              Entry(
+                id: r[1]! as String,
+                day: Day.parse(r[2]! as String),
+                title: r[3]! as String,
+                lines: lines[r[1]] ?? const [],
+                settles: r[4] as String?,
+                reverses: r[5] as String?,
+              ),
+          ]),
+        ),
+        goals: [
+          for (final r in _all('goals', 'rowid'))
+            Goal(
+              r[0]! as String,
+              r[1]! as String,
+              r[2]! as int,
+              Day.parse(r[3]! as String),
+              removed: r[4] == 1,
+            ),
+        ],
+        original: s[5] as String?,
+      );
+    } on Object catch (_) {
+      // Never show totals from records that do not make sense.
+      throw const RecordsProblem('The records are damaged');
+    }
+  }
+
+  static Day? _day(Object? v) => v == null ? null : Day.parse(v as String);
+
+  /// Saves [next] completely, or changes nothing.
+  void save(Records next) => _whole(db, () {
+    final rows = next.rows;
+    final original = db
+        .select('SELECT original FROM settings')
+        .firstOrNull?['original'];
+    if (original != null && original != next.original) {
+      throw const RecordsProblem('This would drop the first plan');
+    }
+    final saved = _all('entries', 'seq'), entries = rows['entries']!;
+    if (entries.length < saved.length ||
+        '$saved' != '${entries.sublist(0, saved.length)}') {
+      throw const RecordsProblem('This would change saved history');
+    }
+    for (final table in ['schedules', 'goals']) {
+      final ids = {for (final r in rows[table]!) r.first};
+      if (_all(table, 'rowid').any((r) => !ids.contains(r.first))) {
+        throw RecordsProblem('This would drop saved $table');
+      }
+    }
+    _put('settings', rows['settings']!, 'id');
+    _put('schedules', rows['schedules']!, 'id');
+    _put('goals', rows['goals']!, 'id');
+    final added = {for (final e in entries.skip(saved.length)) e[1]};
+    _put('entries', entries.skip(saved.length));
+    _put('lines', rows['lines']!.where((l) => added.contains(l.first)));
+  });
+
+  void _put(String table, Iterable<List<Object?>> rows, [String? key]) {
+    if (rows.isEmpty) return;
+    final columns = [
+      for (final r in db.select('PRAGMA table_info($table)'))
+        r['name'] as String,
+    ];
+    final update = key == null
+        ? ''
+        : ' ON CONFLICT ($key) DO UPDATE SET '
+              '${columns.where((c) => c != key).map((c) => '$c = excluded.$c').join(', ')}';
+    final insert = db.prepare(
+      'INSERT INTO $table VALUES (${columns.map((_) => '?').join(', ')})$update',
+    );
+    try {
+      rows.forEach(insert.execute);
+    } finally {
+      insert.close();
+    }
+  }
+
+  void close() => db.close();
+}

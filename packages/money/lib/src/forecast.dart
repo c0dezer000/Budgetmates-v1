@@ -193,6 +193,10 @@ Available availableUntilPayday(Plan plan, Day today) {
       break;
     }
   }
+  final entered = plan.nextPayday;
+  if (entered != null && entered >= today) {
+    if (payday == null || entered < payday) payday = entered;
+  }
   final missing = [...missingFor(plan), if (payday == null) 'next payday'];
   if (missing.isNotEmpty) return Available._(missing, payday, null);
   final all = forecast(plan, today, payday!)!;

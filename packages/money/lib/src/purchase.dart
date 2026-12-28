@@ -125,19 +125,28 @@ final class PurchaseCheck {
   bool? get safe => after?.dips.isEmpty;
 }
 
+/// Pay without an amount would make every later day look short.
+List<String> _missingFor(Plan plan) => [
+  ...missingFor(plan),
+  if (plan.nextPayday != null &&
+      !plan.schedules.any((s) => s.flow == Flow.income && s.reliable))
+    'pay amount',
+];
+
 PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
   _notPast(today, p.day);
-  final end = p._end, before = forecast(plan, today, end);
-  if (before == null) return PurchaseCheck._(missingFor(plan), null, null);
+  final missing = _missingFor(plan);
+  if (missing.isNotEmpty) return PurchaseCheck._(missing, null, null);
+  final end = p._end, before = forecast(plan, today, end)!;
   return PurchaseCheck._(const [], before, _with(before, p, end));
 }
 
 /// The first day, within [months], when buying never touches the buffer from
 /// that day on. Null when there is no such day, or when data is missing.
 Day? earliestSafeDay(Plan plan, Day today, Purchase p, {int months = 12}) {
+  if (_missingFor(plan).isNotEmpty) return null;
   final last = today.addMonths(months);
-  final all = forecast(plan, today, p.on(last)._end);
-  if (all == null) return null;
+  final all = forecast(plan, today, p.on(last)._end)!;
   for (var day = today; day <= last; day += 1) {
     final trial = p.on(day);
     // A dip that is over before the purchase has another cause.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -96,6 +97,8 @@ final class Records {
           s.until?.toString(),
           s.finalAmount,
           s.reliable ? 1 : 0,
+          s.stop,
+          _changes(s),
         ],
     ],
     'entries': [
@@ -114,6 +117,22 @@ final class Records {
 
   bool sameAs(Records other) => '$rows' == '${other.rows}';
 }
+
+/// The changed dates of a schedule as text, always in the same order.
+String _changes(Schedule s) => jsonEncode({
+  for (final key in s.changes.keys.toList()..sort())
+    if (s.changes[key] case (:final amount, :final day, :final skipped))
+      key: [amount, day?.toString(), skipped],
+});
+
+Map<String, Change> _readChanges(String text) =>
+    (jsonDecode(text) as Map<String, dynamic>).map((key, value) {
+      final [amount as int?, day as String?, skipped as bool] =
+          value as List<dynamic>;
+      return MapEntry(key, (amount: amount, day: _day(day), skipped: skipped));
+    });
+
+Day? _day(Object? v) => v == null ? null : Day.parse(v as String);
 
 /// Where the app keeps its records. Tests use one that stays in memory.
 abstract interface class RecordStore {
@@ -247,6 +266,10 @@ const _versions = [
   ALTER TABLE settings ADD COLUMN app_lock INTEGER NOT NULL DEFAULT 0
     CHECK (app_lock IN (0, 1));
   ''',
+  '''
+  ALTER TABLE schedules ADD COLUMN stop TEXT;
+  ALTER TABLE schedules ADD COLUMN changes TEXT NOT NULL DEFAULT '{}';
+  ''',
 ];
 
 /// The encrypted file. Every save happens completely or not at all.
@@ -364,6 +387,8 @@ final class RecordFile {
                 until: _day(r[8]),
                 finalAmount: r[9] as int?,
                 reliable: r[10] == 1,
+                stop: r[11] as String?,
+                changes: _readChanges(r[12]! as String),
               ),
           ],
           journal: Journal([
@@ -403,8 +428,6 @@ final class RecordFile {
       throw const RecordsProblem('The records are damaged');
     }
   }
-
-  static Day? _day(Object? v) => v == null ? null : Day.parse(v as String);
 
   /// Saves [next] completely, or changes nothing.
   void save(Records next) => _whole(db, () {

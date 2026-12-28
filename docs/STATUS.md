@@ -37,6 +37,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.5 Bill reminders and app lock (A03, H07 and X09 in part) | Done, version 0.9.0. Both start off and are under Plan settings. Real notifications and the real fingerprint prompt have not been tried on a phone |
 | 2.6 Encrypted backup, restore and full delete | Done, version 0.10.0. Backups are saved and opened through the phone's own file chooser. Tested on the PC with real encrypted files. The file chooser has not been tried on a phone, and no backup has moved between two real phones |
 | 2.7 Receipt photos (T02, C01 to C04 and C10 in part) | Done, version 0.11.0. Photos are added, viewed and deleted from an entry in Activity. The real camera and gallery have not been tried on a phone |
+| 2.8 Edit a saved bill or pay, and skip one date (T07 in part) | Done, version 0.12.0. Tested on the PC, not on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -136,7 +137,16 @@ How receipt photos work:
 - If Android closes the app while the camera is open, that photo is lost and must be taken again.
 - With app lock on, coming back from the camera, gallery or file chooser asks to unlock again.
 
-Still to do in Phase 2: accounts, opening balances, transfers and net worth (A05, H03, H04, T04). Income hub (A06, H05). Setup review (A08). Inbox (H07). Categories, notes, a date and a photo while adding an entry (T03). Refunds (T05). Editing a saved bill or pay, and skipping one date (T07). Full settings (R05), audit trail screen (R06), and the closing checks C04, E07, K04, D04, V02, V03 and V07.
+How editing bills and pay works:
+
+- "Only this date" changes the amount or day of one date, or skips it. A date can move between the date before it and the one after it. Skipped dates are listed in Planner for a month and can be brought back.
+- "This and later dates" stops the old schedule and starts a new one, so earlier dates and payments keep their links. When the dates stay the same, later dates that were moved, skipped or given their own amount keep that. When they change, those single changes are dropped.
+- Once a payment is recorded for a date or a later one, that date can only change by itself. It cannot go below what was paid, and it cannot be skipped.
+- Two dates that share a short month's last day cannot be split into separate series.
+- The database is now version 3. Earlier plans and backups upgrade when opened.
+- One older test depended on the calendar date and failed on 29 December. It is fixed. The app tests also pass as if on 2 and 31 January, 28 February and 30 April 2027.
+
+Still to do in Phase 2: accounts, opening balances, transfers and net worth (A05, H03, H04, T04). Income hub (A06, H05). Setup review (A08). Inbox (H07). Categories, notes, a date and a photo while adding an entry (T03). Refunds (T05). Pausing a bill and yearly bills (T07). Full settings (R05), audit trail screen (R06), and the closing checks C04, E07, K04, D04, V02, V03 and V07.
 
 ## Design differences that remain
 

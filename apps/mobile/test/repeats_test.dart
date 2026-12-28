@@ -436,7 +436,10 @@ void main() {
     expect(find.text('Buffer gap ₱500'), findsOneWidget);
     expect(find.text('−₱400'), findsOneWidget);
     expect(
-      find.text('Lowest cash · ${dateLabel(today() + 11)}'),
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Lowest cash · ${dateLabel(today() + 11)}'),
+      ),
       findsOneWidget,
     );
     expect(

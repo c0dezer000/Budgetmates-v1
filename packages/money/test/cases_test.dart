@@ -48,6 +48,23 @@ Plan apply(Plan p, Json step, Day today) => switch (step) {
     amount: n,
     income: step['income'] as bool?,
   ),
+  {'change': final String due} => p.changeDate(
+    due,
+    amount: step['amount'] as int?,
+    day: step['day'] == null ? null : Day.parse(step['day'] as String),
+  ),
+  {'skip': final String due} => p.skip(due),
+  {'unskip': final String due} => p.unskip(due),
+  {'stop': final String due} => p.stopAt(due),
+  {'changeFrom': final String due, 'id': final String id} => p.changeFrom(
+    due,
+    id,
+    name: id,
+    amount: step['amount'] as int,
+    day: Day.parse(step['day'] as String),
+    repeat: repeat(step['repeat']),
+    times: step['times'] as int?,
+  ),
   {'reverse': final String id} => p.reverse(id, today),
   {'settle': final String due, 'id': final String id, 'amount': final int n} =>
     p.settle(id, due, today, n),
@@ -213,7 +230,7 @@ Json answer(Json c, Plan p, Day today) {
 
 void main() {
   final files = Directory('cases').listSync().whereType<File>().toList();
-  test('case files are found', () => expect(files.length, 7));
+  test('case files are found', () => expect(files.length, 8));
   for (final file in files) {
     final m = jsonDecode(file.readAsStringSync()) as Json;
     final today = Day.parse(m['today'] as String);

@@ -664,13 +664,17 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final o = plan.occurrence(item.id)!, id = newId();
     final pay = item.amount > 0, left = item.amount.abs();
     final part = plan.settled(o), repeats = !o.schedule.repeat.isOnce;
+    final slot = o.schedule.find(o.id.split('@').last)!.slot;
     details(
       item.name,
       left,
       item.due,
-      about: part == 0
-          ? null
-          : '${money(part)} of ${money(o.amount)} ${pay ? 'received' : 'paid'} so far.',
+      about: [
+        if (part > 0)
+          '${money(part)} of ${money(o.amount)} ${pay ? 'received' : 'paid'} so far.',
+        if (o.amount != o.schedule.amount || o.day != slot.usual)
+          'Changed for this date. Usually ${money(o.schedule.amount)} on ${dateLabel(slot.usual)}.',
+      ].join('\n'),
       first: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -698,6 +702,14 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             },
             child: Text(pay ? 'Received part' : 'Pay part'),
           ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () {
+              closeSheet(sheet);
+              editDue(o);
+            },
+            child: const Text('Edit'),
+          ),
         ],
       ),
       button: repeats ? 'Stop repeating' : 'Remove',
@@ -705,10 +717,48 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       warning: repeats
           ? 'From ${dateLabel(item.due)} on, it is no longer expected. Your history stays.'
           : 'Your totals will update. No funds will move.',
-      next: (now) =>
-          now.copy(plan: now.plan.endSchedule(o.schedule.id, item.due + -1)),
+      next: (now) => now.copy(plan: now.plan.stopAt(item.id)),
     );
   }
+
+  void editDue(Occurrence o) {
+    final pay = o.schedule.flow == Flow.income;
+    if (!shown(pay ? 'edit this pay' : 'edit this bill')) return;
+    sheet(EntryForm(r, pay ? Adding.pay : Adding.bill, save, change: o));
+  }
+
+  /// Dates left out on purpose. Old ones leave the list after a month.
+  List<Occurrence> get skipped => [
+    for (final s in plan.schedules)
+      for (final o in plan.skipped(s.id))
+        if (o.day >= clock + -31) o,
+  ]..sort((a, b) => a.day.compareTo(b.day));
+
+  Widget skippedTile(Occurrence o) => tile(
+    Icons.event_busy_outlined,
+    1,
+    o.schedule.name,
+    'Skipped · ${dateLabel(o.day)}',
+    o.amount,
+    onTap: () => details(
+      o.schedule.name,
+      o.amount,
+      o.day,
+      about: 'You skipped this date. It is not counted anywhere.',
+      first: (sheet) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: FilledButton(
+          onPressed: () async {
+            final ok = await save(
+              (now) => now!.copy(plan: now.plan.unskip(o.id)),
+            );
+            if (ok && sheet.mounted) closeSheet(sheet);
+          },
+          child: const Text('Bring back this date'),
+        ),
+      ),
+    ),
+  );
 
   void recordPart(CashEvent item) {
     final pay = item.amount > 0, left = item.amount.abs();
@@ -1002,6 +1052,12 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               )
             else
               ...bills.map(dueTile),
+            if (skipped.isNotEmpty) ...[
+              space,
+              heading('Skipped', size: 21),
+              space,
+              ...skipped.map(skippedTile),
+            ],
           ],
           space,
           buttons([

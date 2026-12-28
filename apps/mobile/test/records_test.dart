@@ -173,12 +173,43 @@ void main() {
       for (final c in ['remind', 'remind_at', 'app_lock']) {
         old.db.execute('ALTER TABLE settings DROP COLUMN $c');
       }
+      for (final c in ['stop', 'changes']) {
+        old.db.execute('ALTER TABLE schedules DROP COLUMN $c');
+      }
       old.db.userVersion = 1;
       old.close();
       final again = open().read()!;
       expect(again.sameAs(sample()), isTrue);
       expect(again.prefs.remind, isEmpty);
       expect(again.prefs.lock, isFalse);
+    });
+    test('changed, skipped and stopped dates come back the same', () {
+      final day = Day.parse('2027-01-05');
+      Plan add(Plan p, String id) => p.addSchedule(
+        Schedule(
+          id: id,
+          name: id,
+          flow: Flow.bill,
+          amount: 600000,
+          first: day,
+          repeat: Repeat.monthly([5]),
+        ),
+      );
+      final next = sample().copy(
+        plan: add(add(sample().plan, 'x'), 'y')
+            .changeDate('x@2027-02-05', amount: 550000, day: Day(2027, 2, 9))
+            .skip('x@2027-01-05')
+            .stopAt('y@2027-02-05'),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.occurrence('x@2027-01-05'), isNull);
+      final feb = again.plan.occurrence('x@2027-02-05')!;
+      expect((feb.amount, feb.day), (550000, Day(2027, 2, 9)));
+      expect(again.plan.occurrence('y@2027-02-05'), isNull);
     });
     test('names, amounts and SQL cannot be read from the file', () {
       open()

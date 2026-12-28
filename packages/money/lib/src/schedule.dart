@@ -68,15 +68,32 @@ final class Repeat {
   }
 
   bool get isOnce => everyDays == null && monthDays.isEmpty;
+
+  bool sameAs(Repeat other) =>
+      everyDays == other.everyDays && '$monthDays' == '${other.monthDays}';
 }
 
 /// One dated amount from a schedule. The ID stays the same forever.
 typedef Occurrence = ({String id, Schedule schedule, Day day, int amount});
 
+/// What is different about one date. Null keeps the usual value.
+typedef Change = ({int? amount, Day? day, bool skipped});
+
+/// One date of a schedule, also when it is skipped. [index] counts from 0.
+typedef Slot = ({
+  String key,
+  int index,
+  Day usual,
+  Day day,
+  int amount,
+  bool skipped,
+});
+
 /// A dated income, bill, installment plan or protected transfer.
 ///
-/// To change future amounts or dates, end this schedule with [until] and start
-/// a new one. Editing it in place would break links to recorded payments.
+/// [changes] holds what differs on single dates. To change a date and all later
+/// ones, stop this schedule there and start a new one. Editing it in place would
+/// break links to recorded payments.
 final class Schedule {
   final String id;
   final String name;
@@ -88,8 +105,14 @@ final class Schedule {
   /// The number of occurrences, when it is fixed.
   final int? times;
 
-  /// The last day it can occur.
+  /// The last usual day it can occur.
   final Day? until;
+
+  /// The date it stops at, named by its key. That date no longer occurs.
+  final String? stop;
+
+  /// Differences by the key of their date.
+  final Map<String, Change> changes;
 
   /// A different last amount. Needs [times].
   final int? finalAmount;
@@ -106,14 +129,19 @@ final class Schedule {
     this.repeat = Repeat.once,
     this.times,
     this.until,
+    this.stop,
+    Map<String, Change> changes = const {},
     this.finalAmount,
     this.reliable = true,
-  }) {
+  }) : changes = Map.unmodifiable(changes) {
     if (id.isEmpty || id.contains('@')) {
       throw ArgumentError('A schedule needs an ID without @');
     }
     if (amount <= 0 || (finalAmount ?? 1) <= 0) {
       throw ArgumentError('A scheduled amount must be more than 0');
+    }
+    if (changes.values.any((c) => (c.amount ?? 1) <= 0)) {
+      throw ArgumentError('A changed amount must be more than 0');
     }
     if ((times ?? 1) < 1) throw ArgumentError('It must occur at least once');
     if (finalAmount != null && times == null) {
@@ -122,37 +150,97 @@ final class Schedule {
   }
 
   /// The same schedule, never due after [last].
-  Schedule endingOn(Day last) => Schedule(
-    id: id,
-    name: name,
-    flow: flow,
-    amount: amount,
-    first: first,
-    repeat: repeat,
-    times: times,
-    until: last,
-    finalAmount: finalAmount,
-    reliable: reliable,
+  Schedule endingOn(Day last) => _edit(until: last);
+
+  /// The same schedule, without the date [key] and every later one.
+  Schedule stoppingAt(String key) => _edit(stop: key);
+
+  /// The same schedule with [change] on the date [key]. Null removes it.
+  Schedule changing(String key, Change? change) => _edit(
+    changes: {
+      for (final c in changes.entries)
+        if (c.key != key) c.key: c.value,
+      key: ?change,
+    },
   );
+
+  Schedule _edit({Day? until, String? stop, Map<String, Change>? changes}) =>
+      Schedule(
+        id: id,
+        name: name,
+        flow: flow,
+        amount: amount,
+        first: first,
+        repeat: repeat,
+        times: times,
+        until: until ?? this.until,
+        stop: stop ?? this.stop,
+        changes: changes ?? this.changes,
+        finalAmount: finalAmount,
+        reliable: reliable,
+      );
 
   /// Every occurrence from the first one through [end], in date order.
   Iterable<Occurrence> through(Day end) sync* {
-    var count = 0;
-    for (final (key, day) in _days()) {
-      if (day > end ||
-          (until != null && day > until!) ||
-          (times != null && count == times)) {
+    // Changed days stay between their neighbours, so the order holds.
+    for (final s in slots) {
+      if (s.day > end) return;
+      if (!s.skipped) yield occurrenceOf(s);
+    }
+  }
+
+  Occurrence occurrenceOf(Slot s) =>
+      (id: '$id@${s.key}', schedule: this, day: s.day, amount: s.amount);
+
+  /// Every date in order, with the skipped ones. It can go on forever.
+  Iterable<Slot> get slots sync* {
+    var i = 0;
+    for (final (key, usual) in _days()) {
+      if (key == stop ||
+          (until != null && usual > until!) ||
+          (times != null && i == times)) {
         return;
       }
-      count++;
+      final c = changes[key];
       yield (
-        id: '$id@$key',
-        schedule: this,
-        day: day,
-        amount: count == times ? finalAmount ?? amount : amount,
+        key: key,
+        index: i++,
+        usual: usual,
+        day: c?.day ?? usual,
+        amount: c?.amount ?? (i == times ? finalAmount ?? amount : amount),
+        skipped: c?.skipped ?? false,
       );
     }
   }
+
+  /// The date named [key] and the ones around it.
+  ({Slot? before, Slot slot, Slot? after})? find(String key) {
+    // Keys hold the chosen day, which can be later than the real one.
+    final parts = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(key);
+    if (parts == null) return null;
+    final month = int.parse(parts[2]!);
+    if (month < 1 || month > 12) return null;
+    final end = Day.clamped(int.parse(parts[1]!), month, 31);
+    Slot? before, found;
+    for (final s in slots) {
+      if (found != null) return (before: before, slot: found, after: s);
+      if (s.key == key) {
+        found = s;
+      } else if (s.usual > end) {
+        return null;
+      } else {
+        before = s;
+      }
+    }
+    return found == null ? null : (before: before, slot: found, after: null);
+  }
+
+  /// Far enough from [today] to meet the next date, wherever it was moved.
+  Day reach(Day today) => [
+    today,
+    first,
+    for (final c in changes.values) ?c.day,
+  ].reduce((a, b) => a > b ? a : b).addMonths(24);
 
   Iterable<(String, Day)> _days() sync* {
     if (repeat.monthDays.isNotEmpty) {

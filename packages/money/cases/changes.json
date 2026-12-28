@@ -1,0 +1,40 @@
+{
+  "about": "Changing or skipping one date, and changing a series from a date on. Recorded payments never move.",
+  "today": "2027-01-02",
+  "plan": {
+    "opening": 1500000, "buffer": 100000,
+    "schedules": [
+      {"id": "pay", "name": "Pay", "flow": "income", "amount": 1500000, "first": "2027-01-15", "repeat": {"monthly": [1, 15]}},
+      {"id": "rent", "name": "Rent", "flow": "bill", "amount": 600000, "first": "2027-01-05", "repeat": {"monthly": [5]}},
+      {"id": "loan", "name": "Loan", "flow": "bill", "amount": 200000, "first": "2027-01-10", "repeat": {"monthly": [10]}, "times": 3}
+    ]
+  },
+  "cases": [
+    {"name": "a lower bill on one date only", "ask": "available", "do": [{"change": "rent@2027-01-05", "amount": 550000}], "expect": {"available": 650000}},
+    {"name": "the next month keeps the usual amount", "ask": "calendar", "month": "2027-02-01", "do": [{"change": "rent@2027-01-05", "amount": 550000}],
+     "expect": {"cash": {"2027-02-05": [3750000, 3150000, 3150000]}}},
+    {"name": "a skipped date is not due", "ask": "available", "do": [{"skip": "rent@2027-01-05"}], "expect": {"available": 1200000}},
+    {"name": "a skipped date can come back", "ask": "available", "do": [{"skip": "rent@2027-01-05"}, {"unskip": "rent@2027-01-05"}], "expect": {"available": 600000}},
+    {"name": "a skipped payday is not the next payday", "ask": "available", "do": [{"skip": "pay@2027-01-15"}], "expect": {"available": 600000, "payday": "2027-02-01"}},
+    {"name": "a bill moved past payday leaves the limit", "ask": "available", "do": [{"change": "rent@2027-01-05", "day": "2027-01-20"}], "expect": {"available": 1200000}},
+    {"name": "it is due on its new day", "ask": "calendar", "month": "2027-01-01", "do": [{"change": "rent@2027-01-05", "day": "2027-01-20"}],
+     "expect": {"due": {"2027-01-05": [], "2027-01-20": ["rent@2027-01-05"]}}},
+    {"name": "a bill moved into the next month is found there", "ask": "calendar", "month": "2027-02-01", "do": [{"change": "rent@2027-01-05", "day": "2027-02-02"}],
+     "expect": {"due": {"2027-02-02": ["rent@2027-01-05"], "2027-02-05": ["rent@2027-02-05"]}}},
+    {"name": "a later payment moved forward counts now", "ask": "available", "do": [{"change": "loan@2027-02-10", "day": "2027-01-12"}], "expect": {"available": 400000}},
+    {"name": "a part payment stays with a changed bill", "ask": "available", "do": [{"settle": "rent@2027-01-05", "id": "p", "amount": 200000}, {"change": "rent@2027-01-05", "amount": 500000}],
+     "expect": {"available": 700000, "cash": 1300000, "left": {"rent@2027-01-05": 300000}}},
+    {"name": "a new amount from February on", "ask": "calendar", "month": "2027-02-01", "do": [{"changeFrom": "rent@2027-02-05", "id": "rent2", "amount": 650000, "day": "2027-02-05", "repeat": {"monthly": [5]}}],
+     "expect": {"cash": {"2027-02-05": [3700000, 3050000, 3050000]}, "due": {"2027-02-05": ["rent2@2027-02-05"]}}},
+    {"name": "January is untouched by it", "ask": "available", "do": [{"changeFrom": "rent@2027-02-05", "id": "rent2", "amount": 650000, "day": "2027-02-05", "repeat": {"monthly": [5]}}], "expect": {"available": 600000}},
+    {"name": "a new due day from February on", "ask": "calendar", "month": "2027-02-01", "do": [{"changeFrom": "rent@2027-02-05", "id": "rent2", "amount": 600000, "day": "2027-02-20", "repeat": {"monthly": [20]}}],
+     "expect": {"due": {"2027-02-05": [], "2027-02-20": ["rent2@2027-02-20"]}}},
+    {"name": "a fixed number of payments keeps its last month", "ask": "calendar", "month": "2027-03-01", "do": [{"changeFrom": "loan@2027-02-10", "id": "loan2", "amount": 250000, "day": "2027-02-10", "repeat": {"monthly": [10]}, "times": 2}],
+     "expect": {"due": {"2027-03-10": ["loan2@2027-03-10"]}}},
+    {"name": "and ends there", "ask": "calendar", "month": "2027-04-01", "do": [{"changeFrom": "loan@2027-02-10", "id": "loan2", "amount": 250000, "day": "2027-02-10", "repeat": {"monthly": [10]}, "times": 2}],
+     "expect": {"due": {"2027-04-10": []}}},
+    {"name": "a later skipped date stays skipped", "ask": "calendar", "month": "2027-02-01", "do": [{"skip": "rent@2027-02-05"}, {"changeFrom": "rent@2027-01-05", "id": "rent2", "amount": 650000, "day": "2027-01-05", "repeat": {"monthly": [5]}}],
+     "expect": {"due": {"2027-02-05": []}}},
+    {"name": "stopping at a moved date removes it too", "ask": "available", "do": [{"change": "rent@2027-01-05", "day": "2027-01-14"}, {"stop": "rent@2027-01-05"}], "expect": {"available": 1200000}}
+  ]
+}

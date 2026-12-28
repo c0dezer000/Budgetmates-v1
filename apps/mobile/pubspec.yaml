@@ -1,7 +1,7 @@
 name: budgetmates
 description: A Philippine money planner that shows what is safe to spend until payday.
 publish_to: none
-version: 0.11.0+12
+version: 0.12.0+13
 
 environment:
   sdk: ^3.14.0

@@ -29,6 +29,13 @@ enum Often {
   final String label;
   const Often(this.label);
   bool get monthly => this == twiceMonth || this == month;
+
+  factory Often.of(Repeat r) => switch (r.everyDays) {
+    7 => week,
+    14 => twoWeeks,
+    _ when r.isOnce => once,
+    _ => r.monthDays.length == 1 ? month : twiceMonth,
+  };
 }
 
 class Setup extends StatefulWidget {
@@ -362,6 +369,10 @@ class _SetupState extends State<Setup> {
   );
 }
 
+/// An amount as a person types it.
+String plainPesos(int amount) =>
+    formatPesos(amount).replaceAll(RegExp('[₱,]'), '');
+
 Widget amountField(
   TextEditingController text,
   String label, {
@@ -393,10 +404,13 @@ Widget dateButton(
   bool future,
   ValueChanged<Day> pick, {
   bool past = false,
+  Day? from,
+  Day? to,
 }) {
   // A past date can go back ten years, or as far as the chosen date.
   var first = past ? today().addMonths(-120) : today() + (future ? 1 : 0);
   if (past && date != null && date < first) first = date;
+  if (from != null && from > first) first = from;
   DateTime shown(Day d) => DateTime(d.year, d.month, d.dayOfMonth);
   return OutlinedButton.icon(
     icon: const Icon(Icons.calendar_today_outlined),
@@ -406,7 +420,11 @@ Widget dateButton(
         context: context,
         initialDate: shown(date == null || date < first ? first : date),
         firstDate: shown(first),
-        lastDate: past ? shown(today()) : DateTime(first.year + 50),
+        lastDate: past
+            ? shown(today())
+            : to != null
+            ? shown(to)
+            : DateTime(first.year + 50),
       );
       if (d != null && context.mounted) pick(Day(d.year, d.month, d.day));
     },
@@ -422,7 +440,17 @@ class EntryForm extends StatefulWidget {
 
   /// The date to start with.
   final Day? on;
-  const EntryForm(this.records, this.kind, this.save, {this.on, super.key});
+
+  /// The saved bill or pay to edit. Null adds a new one.
+  final Occurrence? change;
+  const EntryForm(
+    this.records,
+    this.kind,
+    this.save, {
+    this.on,
+    this.change,
+    super.key,
+  });
   @override
   State<EntryForm> createState() => _EntryState();
 }
@@ -431,13 +459,88 @@ class _EntryState extends State<EntryForm> {
   final title = TextEditingController(), amount = TextEditingController();
   final other = TextEditingController(), times = TextEditingController();
   final id = newId();
-  late Day? date = widget.kind == Adding.pay
-      ? widget.records.plan.nextPayday
-      : widget.on;
-  late Often often = widget.kind == Adding.pay ? Often.twiceMonth : Often.once;
+  late Day? date =
+      old?.day ??
+      (widget.kind == Adding.pay ? widget.records.plan.nextPayday : widget.on);
+  late Often often = old != null
+      ? Often.of(old!.schedule.repeat)
+      : widget.kind == Adding.pay
+      ? Often.twiceMonth
+      : Often.once;
   bool monthEnd = false;
   bool busy = false;
   String? error;
+
+  late final old = widget.change;
+  late final bool series = old != null && !old!.schedule.repeat.isOnce;
+  late final int recorded = old == null ? 0 : widget.records.plan.settled(old!);
+
+  /// Whether this date and later ones can change together.
+  late final bool canChangeAll =
+      old != null && widget.records.plan.canChangeFrom(old!.id);
+
+  /// Changes one date and leaves the rest.
+  late bool only = old != null && (series || !canChangeAll);
+
+  /// The repeat choices as they were saved.
+  late final (Day?, Often, String, bool) saved;
+  @override
+  void initState() {
+    super.initState();
+    if (old case final o?) {
+      final days = o.schedule.repeat.monthDays;
+      final own = int.parse(o.id.substring(o.id.length - 2));
+      title.text = o.schedule.name;
+      amount.text = plainPesos(o.amount);
+      if (days.length == 2) other.text = '${days.firstWhere((d) => d != own)}';
+      monthEnd = own == 31 && o.day.endsMonth;
+      times.text = '${widget.records.plan.timesFrom(o.id) ?? ''}';
+    }
+    saved = (date, often, other.text, monthEnd);
+  }
+
+  bool get sameDates => (date, often, other.text, monthEnd) == saved;
+
+  void change({required bool one}) => setState(() {
+    final o = old!, usual = plainPesos(o.schedule.amount);
+    final here = plainPesos(o.amount);
+    // Switch to the right amount, unless another one was typed.
+    if (amount.text == (one ? usual : here)) amount.text = one ? here : usual;
+    if (one) date = o.day;
+    only = one;
+    error = null;
+  });
+
+  /// Why an edit cannot be saved.
+  String? editError(String name, int price) {
+    final o = old!, s = o.schedule;
+    if (only && price < recorded) {
+      return '${formatPesos(recorded)} is already recorded. Enter at least that.';
+    }
+    final same = only
+        ? price == o.amount && date == o.day
+        : price == s.amount &&
+              price == o.amount &&
+              name == s.name &&
+              sameDates &&
+              times.text.trim() ==
+                  '${widget.records.plan.timesFrom(o.id) ?? ''}';
+    return same ? 'Nothing has changed yet.' : null;
+  }
+
+  Future<void> skip() async {
+    setState(() => busy = true);
+    final ok = await widget.save(
+      (now) => now!.copy(plan: now.plan.skip(old!.id)),
+    );
+    if (!mounted) return;
+    if (ok) return closeSheet(context);
+    setState(() {
+      busy = false;
+      error = 'Could not save. Please retry.';
+    });
+  }
+
   @override
   void dispose() {
     title.dispose();
@@ -451,6 +554,7 @@ class _EntryState extends State<EntryForm> {
 
   /// Null when the second day is not valid.
   Repeat? get repeat {
+    if (old != null && sameDates) return old!.schedule.repeat;
     switch (often) {
       case Often.once:
         return Repeat.once;
@@ -488,6 +592,21 @@ class _EntryState extends State<EntryForm> {
 
   Records adding(Records r, Adding k, String name, int amount) {
     final plan = r.plan;
+    if (old case final o?) {
+      return r.copy(
+        plan: only
+            ? plan.changeDate(o.id, amount: amount, day: date)
+            : plan.changeFrom(
+                o.id,
+                id,
+                name: name,
+                amount: amount,
+                day: date!,
+                repeat: repeat!,
+                times: counted ? int.tryParse(times.text.trim()) : null,
+              ),
+      );
+    }
     return switch (k) {
       Adding.expense => r.copy(plan: plan.spend(id, today(), name, amount)),
       Adding.income => r.copy(plan: plan.receive(id, today(), name, amount)),
@@ -511,8 +630,11 @@ class _EntryState extends State<EntryForm> {
   @override
   Widget build(BuildContext context) {
     final k = widget.kind, plan = widget.records.plan, now = today();
-    final repeats = k == Adding.bill || k == Adding.pay;
-    final scheduled = repeats || k == Adding.goal;
+    final dated = k == Adding.bill || k == Adding.pay;
+    final repeats = dated && !only;
+    final scheduled = dated || k == Adding.goal;
+    final (from, to) = only ? plan.dateRange(old!.id) : (null, null);
+    final fixed = to != null && to < now;
     final price = parseCentavos(amount.text);
     final before = availableUntilPayday(plan, now);
     final tried = k != null || price == null || price <= 0
@@ -544,7 +666,7 @@ class _EntryState extends State<EntryForm> {
               ? 'Can I afford it?'
               : k == Adding.goal
               ? 'New savings goal'
-              : 'Add ${k.name}',
+              : '${old == null ? 'Add' : 'Edit'} ${k.name}',
         ),
         space,
         if (k == null) ...[
@@ -556,7 +678,35 @@ class _EntryState extends State<EntryForm> {
           ),
           space,
         ],
-        if (k != null) ...[
+        if (series && canChangeAll) ...[
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (label, one) in const [
+                ('Only this date', true),
+                ('This and later dates', false),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: only == one,
+                  onSelected: (_) => only == one ? null : change(one: one),
+                ),
+            ],
+          ),
+          space,
+        ],
+        if (only) ...[
+          note(context, '${old!.schedule.name} · ${dateLabel(old!.day)}'),
+          if (!canChangeAll)
+            note(
+              context,
+              'Only this date can change. Recorded payments keep the ${k!.name} they were made for.',
+            ),
+          if (recorded > 0)
+            note(context, '${formatPesos(recorded)} is already recorded.'),
+          space,
+        ],
+        if (k != null && !only) ...[
           TextField(
             controller: title,
             maxLength: 50,
@@ -574,7 +724,7 @@ class _EntryState extends State<EntryForm> {
           changed: (_) => setState(() {}),
         ),
         space,
-        if (scheduled)
+        if (scheduled && !fixed)
           dateButton(
             context,
             date,
@@ -585,7 +735,18 @@ class _EntryState extends State<EntryForm> {
                 : 'Target date',
             k == Adding.goal,
             (d) => setState(() => date = d),
+            from: from,
+            to: to,
           ),
+        if (only) ...[
+          space,
+          note(
+            context,
+            series
+                ? 'Other dates stay the same.'
+                : 'What you already recorded stays.',
+          ),
+        ],
         if (repeats) ...[
           space,
           Wrap(
@@ -619,12 +780,20 @@ class _EntryState extends State<EntryForm> {
             wholeField(times, 'Number of payments (optional)'),
           ],
           space,
-          note(
-            context,
-            k == Adding.pay
-                ? 'Enter the least you expect. Safe to spend leaves it out until you record it. Price checks assume it arrives on time.'
-                : 'To change a repeating bill later, stop it and add a new one.',
-          ),
+          if (old == null || k == Adding.pay)
+            note(
+              context,
+              k == Adding.pay
+                  ? 'Enter the least you expect. Safe to spend leaves it out until you record it. Price checks assume it arrives on time.'
+                  : 'You can change one date or all later ones at any time.',
+            ),
+          if (series) ...[
+            const SizedBox(height: 8),
+            note(
+              context,
+              'Earlier dates and their payments stay. ${sameDates ? 'Later dates you moved, skipped or gave their own amount keep that.' : 'All later dates follow these choices.'}',
+            ),
+          ],
         ],
         if (k == Adding.income && widget.records.plan.nextPayday == null)
           note(
@@ -711,7 +880,11 @@ class _EntryState extends State<EntryForm> {
                       );
                       return;
                     }
-                    final wrong = repeats ? repeatError : null;
+                    final wrong =
+                        (repeats ? repeatError : null) ??
+                        (old == null
+                            ? null
+                            : editError(title.text.trim(), price));
                     if (wrong != null) {
                       setState(() => error = wrong);
                       return;
@@ -730,8 +903,17 @@ class _EntryState extends State<EntryForm> {
                       });
                     }
                   },
-            child: Text('Save ${k.name}'),
+            child: Text(old == null ? 'Save ${k.name}' : 'Save changes'),
           ),
+        if (only && series && recorded == 0) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: busy ? null : skip,
+            child: const Text('Skip this date'),
+          ),
+          const SizedBox(height: 8),
+          note(context, 'You can bring a skipped date back in Planner.'),
+        ],
       ],
     );
   }
@@ -839,9 +1021,7 @@ class _AmendState extends State<AmendForm> {
   late final e = widget.entry;
   late final limit = widget.plan.amendLimit(e.id);
   late final title = TextEditingController(text: e.title);
-  late final amount = TextEditingController(
-    text: formatPesos(e.cash.abs()).replaceAll(RegExp('[₱,]'), ''),
-  );
+  late final amount = TextEditingController(text: plainPesos(e.cash.abs()));
   late Day day = e.day;
   late bool income = e.cash > 0;
   bool busy = false;

@@ -244,8 +244,7 @@ Available availableUntilPayday(Plan plan, Day today, {Purchase? trying}) {
   Day? payday;
   for (final s in plan.schedules) {
     if (s.flow != Flow.income || !s.reliable) continue;
-    final far = today.addMonths(24);
-    for (final o in s.through(s.first > far ? s.first : far)) {
+    for (final o in s.through(s.reach(today))) {
       if (_notCounted(plan, o, today) || plan.left(o) == 0) continue;
       if (payday == null || o.day < payday) payday = o.day;
       break;
@@ -316,9 +315,9 @@ List<CashEvent> nextPay(Plan plan, Day today) =>
     _next(plan, today, (s) => s.flow == Flow.income);
 
 List<CashEvent> _next(Plan plan, Day today, bool Function(Schedule) wanted) {
-  final due = <CashEvent>[], far = today.addMonths(24);
+  final due = <CashEvent>[];
   for (final s in plan.schedules.where(wanted)) {
-    for (final o in s.through(s.first > far ? s.first : far)) {
+    for (final o in s.through(s.reach(today))) {
       final left = plan.left(o);
       if (left == 0) continue;
       final late = o.day < today;

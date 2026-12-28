@@ -75,16 +75,172 @@ final class Plan {
 
   /// Stops a schedule after [last]. Its record and payments stay.
   Plan endSchedule(String id, Day last) {
-    if (!_byId.containsKey(id)) throw ArgumentError('No schedule $id');
-    return Plan._(
-      opening,
-      buffer,
-      nextPayday,
-      List.unmodifiable([
-        for (final s in schedules) s.id == id ? s.endingOn(last) : s,
-      ]),
-      journal,
+    final s = _byId[id];
+    if (s == null) throw ArgumentError('No schedule $id');
+    return _replace(s.endingOn(last));
+  }
+
+  Plan _replace(Schedule changed, [Schedule? added]) => Plan._(
+    opening,
+    buffer,
+    nextPayday,
+    List.unmodifiable([
+      for (final s in schedules) s.id == changed.id ? changed : s,
+      ?added,
+    ]),
+    journal,
+  );
+
+  (Schedule, String)? _locate(String id) {
+    final at = id.lastIndexOf('@');
+    final schedule = at < 0 ? null : _byId[id.substring(0, at)];
+    return schedule == null ? null : (schedule, id.substring(at + 1));
+  }
+
+  /// The schedule and date of [id]. Throws when it is not there, or when it is
+  /// not as [skipped] as expected.
+  (Schedule, ({Slot? before, Slot slot, Slot? after})) _date(
+    String id, {
+    bool skipped = false,
+  }) {
+    final (schedule, key) = _locate(id) ?? (null, '');
+    final found = schedule?.find(key);
+    if (found == null || found.slot.skipped != skipped) {
+      throw ArgumentError('Nothing to change as $id');
+    }
+    return (schedule!, found);
+  }
+
+  /// Stops at this date. It and every later one are no longer expected.
+  Plan stopAt(String id) {
+    final (schedule, at) = _date(id);
+    return _replace(schedule.stoppingAt(at.slot.key));
+  }
+
+  /// The days this date can move to: from the date before it to the one after.
+  (Day?, Day?) dateRange(String id) {
+    final (_, at) = _date(id);
+    return (at.before?.day, at.after?.day);
+  }
+
+  /// Changes the amount or the day of one date. Other dates stay.
+  Plan changeDate(String id, {int? amount, Day? day}) {
+    final (schedule, at) = _date(id);
+    final (from, to) = (at.before?.day, at.after?.day);
+    final sum = amount ?? at.slot.amount, on = day ?? at.slot.day;
+    if (sum <= 0 || sum < (_settled[id] ?? 0)) {
+      throw ArgumentError('This is less than what was already recorded');
+    }
+    if ((from != null && on < from) || (to != null && on > to)) {
+      throw ArgumentError('This day passes another date of the same schedule');
+    }
+    return _change(schedule, at.slot, sum, on, false);
+  }
+
+  /// Leaves out one date. The others stay.
+  Plan skip(String id) {
+    final (schedule, at) = _date(id);
+    if ((_settled[id] ?? 0) > 0) {
+      throw ArgumentError('Something was already recorded for this date');
+    }
+    return _change(schedule, at.slot, at.slot.amount, at.slot.day, true);
+  }
+
+  /// Brings back a skipped date.
+  Plan unskip(String id) {
+    final (schedule, at) = _date(id, skipped: true);
+    return _change(schedule, at.slot, at.slot.amount, at.slot.day, false);
+  }
+
+  Plan _change(Schedule s, Slot at, int amount, Day day, bool skipped) {
+    final usual = s.changing(at.key, null).find(at.key)!.slot;
+    final Change change = (
+      amount: amount == usual.amount ? null : amount,
+      day: day == usual.day ? null : day,
+      skipped: skipped,
     );
+    const same = (amount: null, day: null, skipped: false);
+    return _replace(s.changing(at.key, change == same ? null : change));
+  }
+
+  /// The skipped dates of a schedule, in date order.
+  List<Occurrence> skipped(String scheduleId) {
+    final s = _byId[scheduleId]!;
+    return [
+      for (final c in s.changes.entries)
+        if (c.value.skipped)
+          if (s.find(c.key) case final at?) s.occurrenceOf(at.slot),
+    ]..sort((a, b) => a.day.compareTo(b.day));
+  }
+
+  /// Whether this date and all later ones can change together. Not when any of
+  /// them has a payment, because payments keep their bill.
+  bool canChangeFrom(String id) {
+    final (schedule, at) = _date(id);
+    // Two dates can share a short month's last day. They cannot be split.
+    if (at.before?.usual == at.slot.usual) return false;
+    return !_settled.keys.any((paid) {
+      final (s, key) = _locate(paid) ?? (null, '');
+      return s?.id == schedule.id &&
+          (s!.find(key)?.slot.index ?? -1) >= at.slot.index;
+    });
+  }
+
+  /// How many dates are left from this one on. Null when there is no limit.
+  int? timesFrom(String id) {
+    final (schedule, at) = _date(id);
+    final all = schedule.times;
+    return all == null ? null : all - at.slot.index;
+  }
+
+  /// Changes this date and every later one. The schedule stops here, and
+  /// [newId] goes on from [day]. Earlier dates and their payments stay.
+  ///
+  /// When only the name or amount changes, later dates that were moved,
+  /// skipped or given their own amount keep that.
+  Plan changeFrom(
+    String id,
+    String newId, {
+    required String name,
+    required int amount,
+    required Day day,
+    required Repeat repeat,
+    int? times,
+  }) {
+    if (_byId.containsKey(newId)) return this;
+    final (old, at) = _date(id);
+    if (!canChangeFrom(id)) {
+      throw ArgumentError('A payment was already recorded from here on');
+    }
+    final slot = at.slot;
+    final sameDates = day == slot.day && repeat.sameAs(old.repeat);
+    final next = Schedule(
+      id: newId,
+      name: name,
+      flow: old.flow,
+      amount: amount,
+      first: sameDates ? slot.usual : day,
+      repeat: repeat,
+      times: times,
+      until: old.until,
+      stop: sameDates ? old.stop : null,
+      finalAmount: times != null && times == timesFrom(id)
+          ? old.finalAmount
+          : null,
+      reliable: old.reliable,
+      changes: {
+        if (sameDates)
+          for (final c in old.changes.entries)
+            if ((old.find(c.key)?.slot.index ?? -1) > slot.index)
+              c.key: c.value,
+        if (sameDates && slot.day != slot.usual)
+          slot.key: (amount: null, day: slot.day, skipped: false),
+      },
+    );
+    if (next.slots.firstOrNull?.day != day) {
+      throw ArgumentError('It does not repeat on its first day');
+    }
+    return _replace(old.stoppingAt(slot.key), next);
   }
 
   /// Null when opening cash was never entered.
@@ -200,17 +356,9 @@ final class Plan {
   }
 
   Occurrence? occurrence(String id) {
-    final at = id.lastIndexOf('@');
-    final schedule = at < 0 ? null : _byId[id.substring(0, at)];
-    if (schedule == null) return null;
-    final key = id.substring(at + 1);
-    // Keys hold the chosen day, which can be later than the real one.
-    final parts = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(key);
-    if (parts == null) return null;
-    final month = int.parse(parts[2]!);
-    if (month < 1 || month > 12) return null;
-    final end = Day.clamped(int.parse(parts[1]!), month, 31);
-    return schedule.through(end).where((o) => o.id == id).firstOrNull;
+    final (schedule, key) = _locate(id) ?? (null, '');
+    final slot = schedule?.find(key)?.slot;
+    return slot == null || slot.skipped ? null : schedule!.occurrenceOf(slot);
   }
 
   /// What was already paid or received for it.

@@ -57,6 +57,18 @@ void main() {
     expect(store.saves, 0);
   });
 
+  testWidgets('installments start on the due day that was typed', (t) async {
+    await t.open(paid());
+    await compare(t, price: '4000');
+    await t.fill('Number of installments', '4');
+    await t.fill('Each installment', '1100');
+    final first = today() + 7;
+    await t.fill('Day of the month it is due', '${first.dayOfMonth}');
+    expect(find.text('₱4,400'), findsWidgets);
+    expect(find.text(dateLabel(first)), findsOneWidget);
+    expect(find.text(dateLabel(first.addMonths(3))), findsOneWidget);
+  });
+
   testWidgets('good times to pay are listed', (t) async {
     await t.open(paid());
     await compare(t);

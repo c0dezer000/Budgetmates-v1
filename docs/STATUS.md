@@ -35,7 +35,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 2.3 Activity search and correction (T01, T02, T05 in part) | Done, version 0.7.0. Search by name, amount or date, filters by kind and date, entries grouped by day, and a way to correct an entry. Not checked on a phone |
 | 2.4 Planner calendar (P01 in part) | Done, version 0.8.0. Planner switches between the list and a month calendar. Each day shows bills, pay and days below the buffer. Tapping a day shows cash before and after, what is due, what was recorded, and a button to add a bill on that date. Not checked on a phone |
 | 2.5 Bill reminders and app lock (A03, H07 and X09 in part) | Done, version 0.9.0. Both start off and are under Plan settings. Real notifications and the real fingerprint prompt have not been tried on a phone |
-| 2.6 Encrypted backup, restore and full delete | Done, version 0.10.0. Backups are saved and opened through the phone's own file chooser. Tested on the PC with real encrypted files. The file chooser has not been tried on a phone, and no backup has moved between two real phones |
+| 2.6 Encrypted backup, restore and full delete | Done, version 0.10.0. Backups are saved and opened through the phone's own file chooser. Tested on the PC with real encrypted files and on one phone in 4.3. No backup has moved between two real phones |
 | 2.7 Receipt photos (T02, C01 to C04 and C10 in part) | Done, version 0.11.0. Photos are added, viewed and deleted from an entry in Activity. The real camera and gallery have not been tried on a phone |
 | 2.8 Edit a saved bill or pay, and skip one date (T07 in part) | Done, version 0.12.0. Tested on the PC, not on a phone |
 | 2.9 Category, note, date and photos while adding an entry (T03) | Done, version 0.13.0. Splitting one entry over several categories waits for the budgets in Phase 6. Tested on the PC, not on a phone |
@@ -50,6 +50,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 3.5 Good times to buy, proof that all totals agree, and faster opening (K01, K06, Phase 8 stress tests) | Done, version 0.22.0. 300 made-up plans agree on every total. 10,000 entries load in under 0.3 seconds on the PC. Not built in Phase 3: saved comparisons, pausing a goal, resale value. Tested on the PC, not on a phone |
 | 4.1 Accessibility and speed: labels, button size and contrast on every tested screen in light and dark at 320, 390 and 430 with large text; ten years of entries (K05) | Done in tests, version 0.23.0. A real screen reader and a real phone are still to do |
 | 4.2 Release setup: privacy policy in the app, store text, release steps, tester tasks, signing setup (D05, D07, D11, D12, K08) | Prepared. The release build stops in Android's lint tool until Java 21 is installed. Without that one step it builds, unsigned. Key, store account, closed test and store text need the owner |
+| 4.3 Phone check of 0.23.0 with a backup and restore | Done on 29 December 2026 on the POCO X6 Pro, dark mode, test data. Updating from 0.3.0 kept the plan at ₱2,800. A backup was saved to Download and is not readable. A ₱100 expense gave ₱2,700, and restoring gave ₱2,800 with a newly encrypted records file. Ways to buy gave the right sums for ₱4,000 cash or 4 payments of ₱1,100. No app errors in the log. Not seen on the phone: Activity after the restore, a backup with photos, a second phone, goals, installment plans, What if?, reminders, app lock, camera and light mode |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -138,7 +139,7 @@ How backup and restore work:
 - A restore is written to new files first and checked. Only then do they replace the old ones, and an interrupted restore finishes on the next start.
 - Restore is also offered on a new install and when the records cannot be opened. Reminders and app lock keep this phone's settings.
 - Delete removes the records, photos, keys and temporary files. Backups saved elsewhere stay.
-- Keep test data only until a backup has been restored on a real phone.
+- A backup was restored on a real phone on 29 December 2026 (4.3), which was the condition for using real amounts.
 
 How receipt photos work:
 
@@ -200,6 +201,9 @@ The database is now version 8. Refunds, accounts, alert choices and the history 
 
 ## Open problems
 
+- Found in the phone check: Ways to buy and What if? say "Still missing in your plan: pay amount" without a reason or a way to add it.
+- Found in the phone check: the installment due day starts as today, so the first payment falls on the purchase day unless it is changed. It should start empty or be easier to notice.
+
 In the Claude app on this PC, Java fails with "Unable to establish loopback connection" unless JAVA_TOOL_OPTIONS sets `-Djdk.net.unixdomain.tmpdir` to a short folder. Builds started here need it.
 
 The 11 known problems in BUILD-PLAN.md were all confirmed. Fixed so far: 10 (tests now use the real theme), 11 (npm audit and secure storage), and the Git, Android folder and lockfile parts of 1. There is no ios folder until Phase 7.
@@ -224,6 +228,6 @@ How buying, goals and installments work:
 
 Gates that need the owner:
 
-- Phases 2 and 3 are built but not closed: no Codex review and no phone check yet.
+- Phases 2 and 3 are built but not closed: no Codex review yet, and only part of them was checked on the phone (4.3).
 - Phase 4 needs Java 21, a signing key, a Play Console account and a closed test.
 - Phase 5 (accounts and couple sharing) must not start before Release 1, by the approved plan. It also needs a choice of server and a budget.

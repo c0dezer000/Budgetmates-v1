@@ -9,7 +9,7 @@ Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owne
 | 0.1 Untouched first commit | Done. All 39 files match the originals by SHA-256 |
 | 0.2 Build plan, status, screen map | Done. All 63 screen codes have a phase |
 | 0.3 Tools | Done on this PC, without Android Studio: Flutter 3.50.4, Temurin 17, Android platforms 36 and 37, NDK 28.2. The owner accepted the main Android SDK licence only |
-| 0.4 Android folder and app ID | Folder added with `ph.budgetmates.app`. First debug build started, result not yet recorded |
+| 0.4 Android folder and app ID | Done. Folder added with `ph.budgetmates.app`. The first debug build succeeds. The app file has not run on a phone |
 | 0.5 Packages and lockfiles | Done. Prisma removed, ESLint 10, secure storage 11.2, material_ui, both lockfiles |
 | 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean, 8 of 8 app tests pass |
 | 0.7 CI file | Written on `phase0/07-ci`. Its steps catch deliberate mistakes locally. Not proven on GitHub until pushed |

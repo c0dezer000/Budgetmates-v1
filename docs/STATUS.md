@@ -9,21 +9,22 @@ Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owne
 | 0.1 Untouched first commit | Done. All 39 files match the originals by SHA-256 |
 | 0.2 Build plan, status, screen map | Done. All 63 screen codes have a phase |
 | 0.3 Tools | Done on this PC, without Android Studio: Flutter 3.50.4, Temurin 17, Android platforms 36 and 37, NDK 28.2. The owner accepted the main Android SDK licence only |
-| 0.4 Android folder and app ID | Done. Folder added with `ph.budgetmates.app`. The first debug build succeeds. The app file has not run on a phone |
+| 0.4 Android folder and app ID | Done. Folder added with `ph.budgetmates.app`. The first debug build succeeds. It runs on the phone |
 | 0.5 Packages and lockfiles | Done. Prisma removed, ESLint 10, secure storage 11.2, material_ui, both lockfiles |
 | 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean, 8 of 8 app tests pass |
 | 0.7 CI file | Written on `phase0/07-ci`. Its steps catch deliberate mistakes locally. Not proven on GitHub until pushed |
-| 0.8 Run on the owner's phone | Not started. Needs the phone |
+| 0.8 Run on the owner's phone | Partly done on a POCO X6 Pro, Android 16, dark mode. A new install opens empty, the test plan shows ₱2,800, and the plan survives closing and reopening the app. Not yet tried on the phone: ₱350 expense and reversal, ₱4,000 purchase, light mode |
 
 First test run: 7 of 8 failed. Six found a real bug, where Save used the amount from the last drawn frame instead of the one in the box. That is fixed. One used a wide test window that hid the welcome button, so the test now uses a phone size.
 
 ## Design differences to fix at the start of Phase 2
 
-Seen in drawn screens, not yet on a phone:
+Seen in drawn screens and on the phone:
 
 - Bills need separate white cards with the amount on the right. Activity, Planner and Goals need cards too.
 - The settings button needs its white circle, and the bottom bar should be white.
 - The purchase sheet needs its close button, red warning text, right-aligned amounts and outlined Close preview button.
+- The welcome headline should break after "you", and its button arrow belongs on the right.
 - The launcher icon is still Flutter's default.
 
 ## Setting up another device
@@ -44,6 +45,9 @@ Seen in drawn screens, not yet on a phone:
 
 ## Notes for the next tasks
 
+- The phone blocks installs over USB, so the owner installs the app file from the Download folder. The integration test has not run on the phone for the same reason.
+- With a ₱0 buffer, the app calls a real cash shortfall a "Buffer gap". Phase 1 must tell the two apart.
+- The phone test used ₱14,000 cash and a ₱0 buffer, not ₱15,000 and ₱1,000. Both give ₱2,800.
 - Change the due-on-payday rule in Phase 1 with a test first. The current app test expects such bills to be excluded.
 - White cards on Activity, Planner and Goals come at the start of Phase 2.
 - For the encrypted database, sqlcipher_flutter_libs is obsolete. The sqlite3 3.x package can bundle SQLite3MultipleCiphers. Check the current drift encryption page first.

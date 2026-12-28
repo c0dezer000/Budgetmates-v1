@@ -35,16 +35,25 @@ final class DeviceSecrets implements Secrets {
 final class RecordBook implements RecordStore {
   static const keyName = 'budgetmates.records.key';
   static const readyName = 'budgetmates.records.ready';
+  static const erasingName = 'budgetmates.records.erasing';
   static const firstVersionName = 'budgetmates.personal.v1';
 
   final File file;
   final Secrets secrets;
   RecordFile? _open;
+  bool _erasing = false;
   RecordBook(this.file, this.secrets);
 
   /// Throws instead of guessing when something is wrong.
   @override
   Future<Records?> load() async {
+    if (_erasing || await secrets.read(erasingName) != null) {
+      try {
+        await _finishErase();
+      } catch (_) {
+        throw const RecordsProblem('Deleting did not finish');
+      }
+    }
     final book = await _opened();
     final saved = book.read();
     final old = await secrets.read(firstVersionName);
@@ -71,6 +80,7 @@ final class RecordBook implements RecordStore {
 
   @override
   Future<void> save(Records next) async {
+    if (_erasing) throw const RecordsProblem('Deleting did not finish');
     final book = await _opened();
     // Marked first, so an error here always means that nothing was saved.
     await secrets.write(readyName, '1');
@@ -78,17 +88,28 @@ final class RecordBook implements RecordStore {
   }
 
   /// Permanently deletes every record on this phone.
+  ///
+  /// If it stops halfway, nothing can be saved, and the next [load] finishes
+  /// it.
   @override
   Future<void> erase() async {
+    await secrets.write(erasingName, '1');
+    _erasing = true;
+    await _finishErase();
+  }
+
+  Future<void> _finishErase() async {
+    close();
     // The old plan goes first, so it can never come back.
     await secrets.delete(firstVersionName);
     await secrets.delete(readyName);
-    close();
     for (final path in [file.path, '${file.path}-journal']) {
       final f = File(path);
       if (await f.exists()) await f.delete();
     }
     await secrets.delete(keyName);
+    await secrets.delete(erasingName);
+    _erasing = false;
   }
 
   void close() {

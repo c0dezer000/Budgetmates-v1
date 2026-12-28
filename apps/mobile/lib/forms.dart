@@ -5,7 +5,15 @@ import 'data/records.dart';
 import 'format.dart';
 import 'style.dart';
 
-typedef SaveRecords = Future<bool> Function(Records next);
+/// Changes the latest records, never the copy a form was opened with.
+typedef SaveRecords = Future<bool> Function(
+  Records Function(Records? now) next,
+);
+
+/// Closes the sheet of [c], and nothing else if it is already gone.
+void closeSheet(BuildContext c) {
+  if (c.mounted && (ModalRoute.of(c)?.isCurrent ?? false)) Navigator.pop(c);
+}
 
 /// What a form adds.
 enum Adding { expense, income, bill, pay, goal }
@@ -71,16 +79,26 @@ class _SetupState extends State<Setup> {
       return;
     }
     setState(() => saving = true);
-    final ok = await widget.save(
-      old?.copy(
-            name: n,
-            plan: old!.plan.withSettings(buffer: reserve, nextPayday: date),
-          ) ??
-          Records(n, Plan(opening: amount, buffer: reserve, nextPayday: date)),
-    );
+    final ok = await widget.save((now) {
+      if (now == null) {
+        return Records(
+          n,
+          Plan(opening: amount, buffer: reserve, nextPayday: date),
+        );
+      }
+      final paid = now.plan.withSettings(buffer: reserve, nextPayday: null);
+      // Regular pay may have been saved after this form was opened.
+      final known = availableUntilPayday(paid, today()).payday != null;
+      return now.copy(
+        name: n,
+        plan: known
+            ? paid
+            : paid.withSettings(buffer: reserve, nextPayday: date),
+      );
+    });
     if (!mounted) return;
     setState(() => saving = false);
-    if (ok && old != null) Navigator.pop(context);
+    if (ok && old != null) closeSheet(context);
   }
 
   @override
@@ -278,8 +296,8 @@ class _EntryState extends State<EntryForm> {
     return null;
   }
 
-  Records adding(Adding k, String name, int amount) {
-    final r = widget.records, plan = r.plan;
+  Records adding(Records r, Adding k, String name, int amount) {
+    final plan = r.plan;
     return switch (k) {
       Adding.expense => r.copy(plan: plan.spend(id, today(), name, amount)),
       Adding.income => r.copy(plan: plan.receive(id, today(), name, amount)),
@@ -322,7 +340,9 @@ class _EntryState extends State<EntryForm> {
         : Purchase(day: now, price: price!);
     final check = purchase == null ? null : checkPurchase(plan, now, purchase);
     final dip = check?.after?.dips.firstOrNull;
-    final gap = dip?.bufferGap ?? tried?.bufferGap ?? 0;
+    // The worst point of the whole check, which can come after the first one.
+    final all = check?.after ?? tried?.window;
+    final gap = all == null || all.dips.isEmpty ? 0 : plan.buffer! - all.lowest;
     final safeDay = dip == null ? null : earliestSafeDay(plan, now, purchase!);
     return ListView(
       shrinkWrap: true,
@@ -443,11 +463,17 @@ class _EntryState extends State<EntryForm> {
                 'Your plan already falls short in the next year, even without this purchase.',
               ),
             space,
-            line('Lowest cash', formatPesos(dip?.cash ?? window.lowest)),
+            line(
+              check == null
+                  ? 'Lowest cash'
+                  : 'Lowest cash · ${dateLabel(all!.lowestDay)}',
+              formatPesos(all!.lowest),
+            ),
             line('Buffer', formatPesos(plan.buffer!)),
             line('Available before purchase', formatPesos(before.amount!)),
             if (check != null && dip != null) ...[
-              for (final d in check.after!.dips.skip(1).take(2))
+              for (final d
+                  in all.dips.where((d) => d.cash != all.lowest).take(2))
                 line(
                   noBuffer ? 'Also short' : 'Also below buffer',
                   '${formatPesos(d.bufferGap)} · ${dateLabel(d.day)}',
@@ -492,11 +518,11 @@ class _EntryState extends State<EntryForm> {
                   }
                   setState(() => busy = true);
                   final ok = await widget.save(
-                    adding(k, title.text.trim(), price),
+                    (now) => adding(now!, k, title.text.trim(), price),
                   );
                   if (!context.mounted) return;
                   if (ok) {
-                    Navigator.pop(context);
+                    closeSheet(context);
                   } else {
                     setState(() {
                       busy = false;
@@ -523,7 +549,7 @@ class AmountForm extends StatefulWidget {
   final String? Function(int amount)? effect;
 
   /// The records to save. The ID is the same for every try.
-  final Records Function(String id, int amount) next;
+  final Records Function(Records now, String id, int amount) next;
   final SaveRecords save;
   const AmountForm({
     required this.title,
@@ -554,9 +580,9 @@ class _AmountState extends State<AmountForm> {
     final value = parseCentavos(amount.text), wrong = widget.problem(value);
     if (wrong != null) return setState(() => error = wrong);
     setState(() => busy = true);
-    final ok = await widget.save(widget.next(id, value!));
+    final ok = await widget.save((now) => widget.next(now!, id, value!));
     if (!mounted) return;
-    if (ok) return Navigator.pop(context);
+    if (ok) return closeSheet(context);
     setState(() {
       busy = false;
       error = 'Could not save. Please retry.';

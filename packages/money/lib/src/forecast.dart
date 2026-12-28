@@ -43,9 +43,10 @@ final class Dip {
   int get cashShort => cash < 0 ? -cash : 0;
 }
 
-/// Pay that is late, or that came only in part, is not cash to count on.
+/// Pay counts only once it is recorded. From payday on, what has not arrived
+/// is not cash to count on. The same goes for the rest of a part payment.
 bool _notCounted(Plan plan, Occurrence pay, Day today) =>
-    pay.day < today || (pay.day == today && plan.settled(pay) > 0);
+    pay.day <= today || plan.settled(pay) > 0;
 
 /// Everything unpaid or still to come through [end].
 ({List<CashEvent> events, List<Occurrence> missedPay}) upcoming(

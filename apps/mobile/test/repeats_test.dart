@@ -25,6 +25,25 @@ MemoryRecords paid(int inDays, {List<Schedule>? bills}) {
   return MemoryRecords(r.copy(plan: r.plan.addSchedule(pay(inDays))));
 }
 
+/// A phone that cannot finish deleting yet.
+class HalfDeleted extends MemoryRecords {
+  bool stuck = true;
+  HalfDeleted(super.value);
+  @override
+  Future<void> erase() async {
+    value = null;
+    if (stuck) throw StateError('storage');
+  }
+
+  @override
+  Future<Records?> load() async {
+    if (value == null && stuck) {
+      throw const RecordsProblem('Deleting did not finish');
+    }
+    return value;
+  }
+}
+
 extension on WidgetTester {
   Future<void> open(
     RecordStore store, {
@@ -393,6 +412,89 @@ void main() {
     await tester.go('Try price');
     await tester.fill('Cash price', '100');
     expect(find.textContaining('even without this purchase'), findsOneWidget);
+  });
+
+  testWidgets('lowest cash is the lowest of the whole check', (tester) async {
+    // Weekly pay cannot keep up, so the second shortage is the worse one.
+    final weekly = Schedule(
+      id: 'pay',
+      name: 'Salary',
+      flow: Flow.income,
+      amount: 100000,
+      first: today() + 3,
+      repeat: Repeat.weekly,
+    );
+    final r = records(
+      cash: 100000,
+      buffer: 10000,
+      bills: [bill('One', 145000, 4), bill('Two', 145000, 11)],
+    );
+    final store = MemoryRecords(r.copy(plan: r.plan.addSchedule(weekly)));
+    await tester.open(store);
+    await tester.go('Try price');
+    await tester.fill('Cash price', '500');
+    expect(find.text('Buffer gap ₱500'), findsOneWidget);
+    expect(find.text('−₱400'), findsOneWidget);
+    expect(
+      find.text('Lowest cash · ${dateLabel(today() + 11)}'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('First below buffer on ${dateLabel(today() + 4)}'),
+      findsOneWidget,
+    );
+    expect(find.text('₱50 · ${dateLabel(today() + 4)}'), findsOneWidget);
+  });
+
+  testWidgets('a form opened during a save keeps that save', (tester) async {
+    final store = MemoryRecords(records())..gate = Completer<void>();
+    await tester.open(store);
+    await tester.go(find.byTooltip('Plan settings'));
+    await tester.enterText(find.byType(TextField).last, '2000');
+    await tester.tap(find.text('Save changes'));
+    await tester.pump();
+    await tester.close();
+    await tester.go('Expense');
+    store.gate!.complete();
+    await tester.pumpAndSettle();
+    // The finished save closes only its own form.
+    expect(find.text('Save expense'), findsOneWidget);
+    await tester.fill('Name', 'Lunch');
+    await tester.fill('Amount', '350');
+    await tester.go('Save expense');
+    expect(store.value!.plan.buffer, 200000);
+    expect(find.text('₱1,450'), findsOneWidget);
+  });
+
+  testWidgets('a payment that finishes late never closes the app', (
+    tester,
+  ) async {
+    final store = MemoryRecords(records())..gate = Completer<void>();
+    await tester.open(store);
+    await tester.go('Rent');
+    await tester.tap(find.text('Record full payment today'));
+    await tester.pump();
+    await tester.close();
+    store.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Hello, Test'), findsOneWidget);
+    expect(store.value!.plan.cash, 900000);
+  });
+
+  testWidgets('a failed delete never leaves old records to save', (
+    tester,
+  ) async {
+    final store = HalfDeleted(records());
+    await tester.open(store);
+    await tester.scrollUntilVisible(find.text('Delete local plan'), 200);
+    await tester.go('Delete local plan');
+    await tester.go('Delete plan');
+    expect(find.text('Hello, Test'), findsNothing);
+    expect(find.textContaining('Deleting did not finish'), findsOneWidget);
+    store.stuck = false;
+    await tester.go('Could not open plan · Retry');
+    expect(find.text('Set up my budget'), findsOneWidget);
+    expect(store.saves, 0);
   });
 
   for (final width in [320.0, 390.0, 430.0]) {

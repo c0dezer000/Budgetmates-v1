@@ -78,23 +78,25 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       records = await widget.store.load();
     } catch (e) {
       failed = true;
+      records = null;
       problem = e is RecordsProblem ? e.message : null;
     }
     if (mounted) setState(() => loading = false);
   }
 
-  Future<bool> save(Records next) => change(next);
+  Future<bool> save(Records Function(Records? now) next) => change(next);
 
   /// Null deletes everything.
-  Future<bool> change(Records? next) async {
+  Future<bool> change(Records Function(Records? now)? next) async {
     if (saving) return false;
     saving = true;
     try {
-      await (next == null ? widget.store.erase() : widget.store.save(next));
+      final value = next?.call(records);
+      await (value == null ? widget.store.erase() : widget.store.save(value));
       if (mounted) {
         setState(() {
-          records = next;
-          if (next == null) {
+          records = value;
+          if (value == null) {
             tab = 0;
             hidden = false;
           }
@@ -109,6 +111,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           ),
         );
       }
+      // Part of it may be gone, so show what is really left.
+      if (next == null) await load();
       return false;
     } finally {
       saving = false;
@@ -175,7 +179,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             : null,
         effect: (n) =>
             'Adds a correction of ${formatPesos(n - cash)}. Your history stays.',
-        next: (id, n) => r.copy(plan: plan.correctCash(id, today(), n)),
+        next: (now, id, n) =>
+            now.copy(plan: now.plan.correctCash(id, today(), n)),
         save: save,
       ),
     );
@@ -205,7 +210,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           if (a.window!.missedPay.isNotEmpty) ...[
             note(
               context,
-              'Some pay has not arrived in full. The missing part is not counted.',
+              'Some pay has not been recorded in full. The rest is not counted.',
             ),
             space,
           ],
@@ -361,8 +366,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       button: 'Remove',
       question: 'Remove this item?',
       warning: 'Your totals will update. No funds will move.',
-      next: () => r.copy(
-        goals: [for (final g in r.goals) g.id == goal.id ? g.remove() : g],
+      next: (now) => now.copy(
+        goals: [for (final g in now.goals) g.id == goal.id ? g.remove() : g],
       ),
     ),
   );
@@ -402,7 +407,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
                   : e.cash > 0
                   ? 'Cash will go back, and this pay will be expected again.'
                   : 'Cash and the original unpaid bill will be restored.',
-              next: () => r.copy(plan: plan.reverse(e.id, today())),
+              next: (now) => now.copy(plan: now.plan.reverse(e.id, today())),
             ),
     );
   }
@@ -418,16 +423,18 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       about: part == 0
           ? null
           : '${money(part)} of ${money(o.amount)} ${pay ? 'received' : 'paid'} so far.',
-      first: Column(
+      first: (sheet) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           space,
           FilledButton(
             onPressed: () async {
-              final next = r.copy(
-                plan: plan.settle(id, item.id, today(), left),
+              final ok = await save(
+                (now) => now!.copy(
+                  plan: now.plan.settle(id, item.id, today(), left),
+                ),
               );
-              if (await save(next) && mounted) Navigator.pop(context);
+              if (ok && sheet.mounted) closeSheet(sheet);
             },
             child: Text(
               pay
@@ -437,7 +444,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           ),
           TextButton(
             onPressed: () {
-              Navigator.pop(context);
+              closeSheet(sheet);
               recordPart(item);
             },
             child: Text(pay ? 'Received part' : 'Pay part'),
@@ -449,7 +456,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       warning: repeats
           ? 'From ${dateLabel(item.due)} on, it is no longer expected. Your history stays.'
           : 'Your totals will update. No funds will move.',
-      next: () => r.copy(plan: plan.endSchedule(o.schedule.id, item.due + -1)),
+      next: (now) =>
+          now.copy(plan: now.plan.endSchedule(o.schedule.id, item.due + -1)),
     );
   }
 
@@ -474,9 +482,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
         effect: (n) => n == left
             ? 'This settles it in full.'
             : pay
-            ? '${formatPesos(left - n)} will still be missing. It is not counted once payday comes.'
+            ? '${formatPesos(left - n)} will still be missing. It is not counted until you record it.'
             : '${formatPesos(left - n)} will still be due on ${dateLabel(item.due)}.',
-        next: (id, n) => r.copy(plan: plan.settle(id, item.id, today(), n)),
+        next: (now, id, n) =>
+            now.copy(plan: now.plan.settle(id, item.id, today(), n)),
         save: save,
       ),
     );
@@ -487,35 +496,38 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     int amount,
     Day day, {
     String? about,
-    Widget? first,
+    Widget Function(BuildContext sheet)? first,
     required String button,
     required String question,
     required String warning,
-    required Records Function() next,
+    required Records Function(Records now) next,
   }) => sheet(
-    ListView(
-      padding: const EdgeInsets.all(20),
-      shrinkWrap: true,
-      children: [
-        heading(title),
-        space,
-        heading(money(amount), size: 30),
-        note(context, dateLabel(day)),
-        space,
-        if (about != null) note(context, about),
-        ?first,
-        TextButton(
-          onPressed: () async {
-            final before = records;
-            if (await confirm(question, warning, 'Confirm') &&
-                mounted &&
-                identical(records, before)) {
-              if (await save(next()) && mounted) Navigator.pop(context);
-            }
-          },
-          child: Text(button),
-        ),
-      ],
+    Builder(
+      builder: (c) => ListView(
+        padding: const EdgeInsets.all(20),
+        shrinkWrap: true,
+        children: [
+          heading(title),
+          space,
+          heading(money(amount), size: 30),
+          note(context, dateLabel(day)),
+          space,
+          if (about != null) note(context, about),
+          ?first?.call(c),
+          TextButton(
+            onPressed: () async {
+              final before = records;
+              if (await confirm(question, warning, 'Confirm') &&
+                  mounted &&
+                  identical(records, before)) {
+                final ok = await save((now) => next(now!));
+                if (ok && c.mounted) closeSheet(c);
+              }
+            },
+            child: Text(button),
+          ),
+        ],
+      ),
     ),
   );
 

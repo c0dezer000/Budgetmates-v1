@@ -335,7 +335,12 @@ void main() {
       final buffer = r.nextInt(3000), opening = r.nextInt(9000);
       final p = Plan(opening: opening, buffer: buffer, schedules: schedules);
       final end = today + 150, f = forecast(p, today, end)!;
-      final all = [for (final s in schedules) ...s.through(end)];
+      final all = [
+        for (final s in schedules)
+          for (final o in s.through(end))
+            // Pay due today counts only once it is recorded.
+            if (s.flow != Flow.income || o.day > today) o,
+      ];
       var cash = opening, low = opening;
       Day? below = opening < buffer ? today : null;
       for (var day = today; day <= end; day += 1) {

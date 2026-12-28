@@ -17,6 +17,9 @@ import 'helpers.dart';
 class FakeSecrets implements Secrets {
   final Map<String, String> values = {};
   bool full = false;
+
+  /// This one cannot be deleted.
+  String? keep;
   @override
   Future<String?> read(String key) async => values[key];
   @override
@@ -26,7 +29,10 @@ class FakeSecrets implements Secrets {
   }
 
   @override
-  Future<void> delete(String key) async => values.remove(key);
+  Future<void> delete(String key) async {
+    if (key == keep) throw StateError('storage');
+    values.remove(key);
+  }
 }
 
 final today = Day(2027, 1, 2);
@@ -357,6 +363,64 @@ void main() {
       expect(await book.load(), isNull);
       book.close();
     });
+  });
+
+  group('found in review', () {
+    test('a saved plan without its settings is damaged, not new', () async {
+      for (final r in [
+        Records('Test', Plan(opening: 1500000, buffer: 100000)),
+        sample(),
+      ]) {
+        var book = RecordBook(file, secrets);
+        await book.load();
+        await book.save(r);
+        book.close();
+        final raw = RecordFile.open(file, secrets.values[RecordBook.keyName]!);
+        raw.db.execute('DELETE FROM settings');
+        raw.close();
+        final before = file.readAsBytesSync();
+        book = RecordBook(file, secrets);
+        await expectLater(book.load(), problem);
+        await expectLater(book.save(sample()), problem);
+        book.close();
+        expect(file.readAsBytesSync(), before);
+        await book.erase();
+      }
+    });
+    test('a first save that failed still leaves a new install', () async {
+      var book = RecordBook(file, secrets);
+      await book.load();
+      secrets.full = true;
+      await expectLater(book.save(sample()), throwsA(isA<StateError>()));
+      secrets.full = false;
+      book.close();
+      book = RecordBook(file, secrets);
+      expect(await book.load(), isNull);
+      book.close();
+    });
+    for (final stop in [
+      RecordBook.firstVersionName,
+      RecordBook.readyName,
+      RecordBook.keyName,
+    ]) {
+      test('a delete that stops at $stop finishes later', () async {
+        final book = RecordBook(file, secrets);
+        await book.load();
+        await book.save(sample());
+        secrets.keep = stop;
+        await expectLater(book.erase(), throwsA(isA<StateError>()));
+        // Nothing can bring the old plan back.
+        await expectLater(book.save(sample()), problem);
+        await expectLater(book.load(), problem);
+        secrets.keep = null;
+        final next = RecordBook(file, secrets);
+        expect(await next.load(), isNull);
+        expect(secrets.values.keys, [RecordBook.keyName]);
+        await next.save(sample());
+        expect((await next.load())!.sameAs(sample()), isTrue);
+        next.close();
+      });
+    }
   });
 
   testWidgets('the real app opens an old plan, saves and reopens', (

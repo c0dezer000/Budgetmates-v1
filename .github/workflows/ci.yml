@@ -25,7 +25,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm audit --audit-level=high
+      - run: npm audit
       - run: npm test
       - run: npm test -w @budgetmates/api
       - run: npm run lint -w @budgetmates/api

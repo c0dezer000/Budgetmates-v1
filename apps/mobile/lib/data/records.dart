@@ -216,8 +216,22 @@ final class RecordFile {
     for (final r in db.select('SELECT * FROM $table ORDER BY $order')) r.values,
   ];
 
+  /// Marks a file that holds a plan. It is saved together with the plan.
+  static const _holdsPlan = 0x424d5031;
+
+  /// A plan was saved here, but its settings are gone.
+  bool get _lostSettings =>
+      db.select('SELECT 1 FROM settings').isEmpty &&
+      (db.select('PRAGMA application_id').single.values.single != 0 ||
+          [
+            'schedules',
+            'entries',
+            'goals',
+          ].any((t) => db.select('SELECT 1 FROM $t LIMIT 1').isNotEmpty));
+
   /// Null when nothing was saved yet.
   Records? read() {
+    if (_lostSettings) throw const RecordsProblem('The records are damaged');
     final settings = _all('settings', 'id');
     if (settings.isEmpty) return null;
     try {
@@ -287,6 +301,8 @@ final class RecordFile {
 
   /// Saves [next] completely, or changes nothing.
   void save(Records next) => _whole(db, () {
+    if (_lostSettings) throw const RecordsProblem('The records are damaged');
+    db.execute('PRAGMA application_id = $_holdsPlan');
     final rows = next.rows;
     final original = db
         .select('SELECT original FROM settings')

@@ -115,6 +115,65 @@ final class Plan {
   /// Undoes an entry and keeps both in history.
   Plan reverse(String id, Day day) => _with(journal.reverse(id, day));
 
+  /// The most a payment can be corrected to: its bill or pay, without this
+  /// entry. Null when the entry is not a payment.
+  int? amendLimit(String id) {
+    final e = journal[id], due = e?.settles;
+    if (e == null || due == null) return null;
+    final o = occurrence(due);
+    return e.cash.abs() + (o == null ? 0 : left(o));
+  }
+
+  /// Corrects an entry: undoes it on [today] and adds the right one, linked to
+  /// it. History only grows. A payment keeps its bill and its name.
+  Plan amend(
+    String id,
+    Day today, {
+    required int amount,
+    String? title,
+    Day? day,
+    bool? income,
+  }) {
+    final e = journal[id];
+    if (e == null || e.reverses != null || e.isCorrection) {
+      throw ArgumentError('This entry cannot be corrected: $id');
+    }
+    final name = (title ?? e.title).trim(), on = day ?? e.day;
+    final arrives = income ?? e.cash > 0;
+    final paysFor = e.settles;
+    if (amount <= 0 || name.isEmpty || on > today) {
+      throw ArgumentError('Enter a name, a positive amount and a past date');
+    }
+    if (paysFor != null && (name != e.title || arrives != e.cash > 0)) {
+      throw ArgumentError('A payment keeps its name and direction');
+    }
+    final cash = arrives ? amount : -amount;
+    final other = paysFor != null
+        ? e.lines.firstWhere((l) => l.account != 'cash').account
+        : arrives
+        ? 'income'
+        : 'expense';
+    final fixed = Entry(
+      id: Entry.correcting(id),
+      day: on,
+      title: name,
+      settles: paysFor,
+      lines: [(account: 'cash', amount: cash), (account: other, amount: -cash)],
+    );
+    // A repeated save is recognised, and a different one is refused.
+    if (journal.correctionOf(id) != null) return _with(journal.post(fixed));
+    if (journal.isReversed(id)) {
+      throw ArgumentError('This entry was already undone: $id');
+    }
+    if (cash == e.cash && name == e.title && on == e.day) {
+      throw ArgumentError('Nothing changes');
+    }
+    if (paysFor != null && amount > amendLimit(id)!) {
+      throw ArgumentError('This is more than what was due');
+    }
+    return _with(journal.reverse(id, today).post(fixed));
+  }
+
   /// Sets cash to what the person really has, and records the difference.
   Plan correctCash(String id, Day day, int actual) {
     final now = cash;

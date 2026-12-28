@@ -2,8 +2,9 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:budgetmates_money/budgetmates_money.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Flow;
 
+import 'activity.dart';
 import 'cash.dart';
 import 'data/record_book.dart';
 import 'data/records.dart';
@@ -378,8 +379,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
 
   Widget entryTile(Entry e) {
     final undo = e.reverses != null, undone = plan.journal.isReversed(e.id);
+    final fixed = plan.journal.correctionOf(e.id);
     final state = undo
         ? 'Undo'
+        : fixed != null
+        ? 'Replaced'
         : undone
         ? 'Reversed'
         : e.isCorrection
@@ -398,22 +402,60 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       '$state · ${dateLabel(e.day)}',
       e.cash.abs(),
       crossed: undone,
-      onTap: undo || undone
-          ? null
-          : () => details(
-              e.title,
-              e.cash.abs(),
-              e.day,
-              button: 'Reverse entry',
-              question: 'Reverse this entry?',
-              warning: e.settles == null || plan.occurrence(e.settles!) == null
-                  ? 'Your totals will update. No funds will move.'
-                  : e.cash > 0
-                  ? 'Cash will go back, and this pay will be expected again.'
-                  : 'Cash and the original unpaid bill will be restored.',
-              next: (now) => now.copy(plan: now.plan.reverse(e.id, today())),
-            ),
+      onTap: () => entryDetails(e),
     );
+  }
+
+  /// What happened to an entry, and what can still be done with it.
+  void entryDetails(Entry e) {
+    final j = plan.journal, fixed = j.correctionOf(e.id);
+    final old = e.corrects == null ? null : j[e.corrects!];
+    final due = e.settles == null ? null : plan.occurrence(e.settles!);
+    final counts = e.reverses == null && !j.isReversed(e.id);
+    details(
+      e.title,
+      e.cash.abs(),
+      e.day,
+      about: [
+        if (due != null)
+          'For the ${due.schedule.flow == Flow.income ? 'pay expected' : 'bill due'} on ${dateLabel(due.day)}.',
+        if (old != null)
+          'Corrects ${old.title}, ${money(old.cash.abs())} from ${dateLabel(old.day)}.',
+        if (e.reverses != null)
+          'Undoes the entry from ${dateLabel(j[e.reverses!]!.day)}.'
+        else if (fixed != null)
+          'Replaced by ${fixed.title}, ${money(fixed.cash.abs())} on ${dateLabel(fixed.day)}. This one no longer counts.'
+        else if (!counts)
+          'Reversed on ${dateLabel(j['reverse:${e.id}']!.day)}. It no longer counts.',
+      ].join('\n'),
+      first: !counts || e.isCorrection
+          ? null
+          : (sheet) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                space,
+                FilledButton(
+                  onPressed: () {
+                    closeSheet(sheet);
+                    correctEntry(e);
+                  },
+                  child: const Text('Correct entry'),
+                ),
+              ],
+            ),
+      button: counts ? 'Reverse entry' : null,
+      question: 'Reverse this entry?',
+      warning: due == null
+          ? 'Your totals will update. No funds will move.'
+          : e.cash > 0
+          ? 'Cash will go back, and this pay will be expected again.'
+          : 'Cash and the original unpaid bill will be restored.',
+      next: (now) => now.copy(plan: now.plan.reverse(e.id, today())),
+    );
+  }
+
+  void correctEntry(Entry e) {
+    if (shown('correct an entry')) sheet(AmendForm(plan, e, save));
   }
 
   void dueDetails(CashEvent item) {
@@ -502,10 +544,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     Day day, {
     String? about,
     Widget Function(BuildContext sheet)? first,
-    required String button,
-    required String question,
-    required String warning,
-    required Records Function(Records now) next,
+    String? button,
+    String? question,
+    String? warning,
+    Records Function(Records now)? next,
   }) => sheet(
     Builder(
       builder: (c) => ListView(
@@ -517,21 +559,23 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           heading(money(amount), size: 30),
           note(context, dateLabel(day)),
           space,
-          if (about != null) note(context, about),
+          if (about != null && about.isNotEmpty) note(context, about),
           ?first?.call(c),
-          space,
-          OutlinedButton(
-            onPressed: () async {
-              final before = records;
-              if (await confirm(question, warning, 'Confirm') &&
-                  mounted &&
-                  identical(records, before)) {
-                final ok = await save((now) => next(now!));
-                if (ok && c.mounted) closeSheet(c);
-              }
-            },
-            child: Text(button),
-          ),
+          if (button != null && next != null) ...[
+            space,
+            OutlinedButton(
+              onPressed: () async {
+                final before = records;
+                if (await confirm(question!, warning!, 'Confirm') &&
+                    mounted &&
+                    identical(records, before)) {
+                  final ok = await save((now) => next(now!));
+                  if (ok && c.mounted) closeSheet(c);
+                }
+              },
+              child: Text(button),
+            ),
+          ],
         ],
       ),
     ),
@@ -670,7 +714,6 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
   List<Widget> page() {
     final bills = nextDue(plan, clock), pays = nextPay(plan, clock);
     final arriving = pays.where((p) => p.due <= clock);
-    final ledger = plan.journal.entries.reversed;
     final goals = r.goals.where((g) => !g.removed);
     final due = now.due;
     final curve = cashByDate(plan, clock, Span.month).forecast ?? now.window;
@@ -697,10 +740,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
             ),
           ]),
           space,
-          if (ledger.isEmpty)
-            note(context, 'Payments and reversals will appear here.')
-          else
-            ...ledger.map(entryTile),
+          ActivityList(journal: plan.journal, hidden: hidden, tile: entryTile),
         ];
       case 2:
         return [

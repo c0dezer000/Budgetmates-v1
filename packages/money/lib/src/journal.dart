@@ -41,6 +41,16 @@ final class Entry {
     }
   }
 
+  static const _fix = 'fix:';
+
+  /// The ID of the entry that corrects [id]. An entry is corrected only once,
+  /// so a repeated save is recognised.
+  static String correcting(String id) => '$_fix$id';
+
+  /// The entry this one replaces with the right details.
+  String? get corrects =>
+      id.startsWith(_fix) ? id.substring(_fix.length) : null;
+
   int on(String account) =>
       lines.where((l) => l.account == account).fold(0, (n, l) => n + l.amount);
   int get cash => on('cash');
@@ -74,6 +84,9 @@ final class Journal {
   Entry? operator [](String id) => _byId[id];
   bool isReversed(String id) => _reversed.contains(id);
 
+  /// The entry that replaced [id], if it was corrected.
+  Entry? correctionOf(String id) => _byId[Entry.correcting(id)];
+
   /// Entries that still count: not undone, and not an undo.
   Iterable<Entry> get active =>
       entries.where((e) => e.reverses == null && !isReversed(e.id));
@@ -96,6 +109,10 @@ final class Journal {
           !_mirrors(original, e)) {
         throw ArgumentError('This entry cannot undo $target');
       }
+    }
+    final wrong = e.corrects;
+    if (wrong != null && !isReversed(wrong)) {
+      throw ArgumentError('This entry cannot correct $wrong');
     }
     return Journal._(List.unmodifiable([...entries, e]), {
       ..._byId,

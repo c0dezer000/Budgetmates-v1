@@ -1,0 +1,35 @@
+{
+  "about": "Correcting an entry adds its undo and a linked new entry. Nothing in history changes.",
+  "today": "2027-01-02",
+  "plan": {
+    "opening": 1500000, "buffer": 100000, "nextPayday": "2027-01-15",
+    "schedules": [
+      {"id": "rent", "name": "Rent", "flow": "bill", "amount": 600000, "first": "2027-01-05", "repeat": "once"},
+      {"id": "monitor", "name": "Monitor", "flow": "bill", "amount": 220000, "first": "2027-01-10", "repeat": "once"},
+      {"id": "food", "name": "Essentials", "flow": "bill", "amount": 300000, "first": "2027-01-12", "repeat": "once"}
+    ]
+  },
+  "cases": [
+    {"name": "a wrong amount is fixed and all three entries stay", "ask": "available",
+     "do": [{"spend": "lunch", "amount": 350000}, {"amend": "lunch", "amount": 35000}],
+     "expect": {"available": 245000, "cash": 1465000, "entries": 3}},
+    {"name": "a double tap corrects once", "ask": "available",
+     "do": [{"spend": "lunch", "amount": 350000}, {"amend": "lunch", "amount": 35000}, {"amend": "lunch", "amount": 35000}],
+     "expect": {"available": 245000, "entries": 3}},
+    {"name": "a correction can be corrected again", "ask": "available",
+     "do": [{"spend": "lunch", "amount": 350000}, {"amend": "lunch", "amount": 30000}, {"amend": "fix:lunch", "amount": 35000}],
+     "expect": {"available": 245000, "entries": 5}},
+    {"name": "undoing a correction removes the spending", "ask": "available",
+     "do": [{"spend": "lunch", "amount": 350000}, {"amend": "lunch", "amount": 35000}, {"reverse": "fix:lunch"}],
+     "expect": {"available": 280000, "cash": 1500000, "entries": 4}},
+    {"name": "income entered as spending", "ask": "available",
+     "do": [{"spend": "gift", "amount": 50000}, {"amend": "gift", "amount": 50000, "income": true}],
+     "expect": {"available": 330000, "cash": 1550000}},
+    {"name": "a bill payment that was too high reopens the rest", "ask": "available",
+     "do": [{"settle": "rent@2027-01-05", "id": "p1", "amount": 600000}, {"amend": "p1", "amount": 400000}],
+     "expect": {"available": 280000, "cash": 1100000, "left": {"rent@2027-01-05": 200000}}},
+    {"name": "a part payment can be corrected up to the full bill", "ask": "available",
+     "do": [{"settle": "rent@2027-01-05", "id": "p1", "amount": 100000}, {"amend": "p1", "amount": 600000}],
+     "expect": {"available": 280000, "cash": 900000, "left": {"rent@2027-01-05": 0}}}
+  ]
+}

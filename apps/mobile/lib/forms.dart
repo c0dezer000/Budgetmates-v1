@@ -364,9 +364,12 @@ Widget dateButton(
   Day? date,
   String label,
   bool future,
-  ValueChanged<Day> pick,
-) {
-  final first = today() + (future ? 1 : 0);
+  ValueChanged<Day> pick, {
+  bool past = false,
+}) {
+  // A past date can go back ten years, or as far as the chosen date.
+  var first = past ? today().addMonths(-120) : today() + (future ? 1 : 0);
+  if (past && date != null && date < first) first = date;
   DateTime shown(Day d) => DateTime(d.year, d.month, d.dayOfMonth);
   return OutlinedButton.icon(
     icon: const Icon(Icons.calendar_today_outlined),
@@ -376,7 +379,7 @@ Widget dateButton(
         context: context,
         initialDate: shown(date == null || date < first ? first : date),
         firstDate: shown(first),
-        lastDate: DateTime(first.year + 50),
+        lastDate: past ? shown(today()) : DateTime(first.year + 50),
       );
       if (d != null && context.mounted) pick(Day(d.year, d.month, d.day));
     },
@@ -786,6 +789,157 @@ class _AmountState extends State<AmountForm> {
         FilledButton(
           onPressed: busy ? null : submit,
           child: Text(widget.button),
+        ),
+      ],
+    );
+  }
+}
+
+/// Fixes a wrong entry. The old one stays in history.
+class AmendForm extends StatefulWidget {
+  final Plan plan;
+  final Entry entry;
+  final SaveRecords save;
+  const AmendForm(this.plan, this.entry, this.save, {super.key});
+  @override
+  State<AmendForm> createState() => _AmendState();
+}
+
+class _AmendState extends State<AmendForm> {
+  late final e = widget.entry;
+  late final limit = widget.plan.amendLimit(e.id);
+  late final title = TextEditingController(text: e.title);
+  late final amount = TextEditingController(
+    text: formatPesos(e.cash.abs()).replaceAll(RegExp('[₱,]'), ''),
+  );
+  late Day day = e.day;
+  late bool income = e.cash > 0;
+  bool busy = false;
+  String? error;
+  @override
+  void dispose() {
+    title.dispose();
+    amount.dispose();
+    super.dispose();
+  }
+
+  /// Why the typed details cannot be saved.
+  String? get problem {
+    final n = parseCentavos(amount.text), name = title.text.trim();
+    if (n == null || n <= 0 || name.isEmpty) {
+      return 'Enter a name and a positive amount.';
+    }
+    if (limit != null && n > limit!) {
+      return 'Enter an amount up to ${formatPesos(limit!)}.';
+    }
+    if ((income ? n : -n) == e.cash && name == e.title && day == e.day) {
+      return 'Nothing has changed yet.';
+    }
+    return null;
+  }
+
+  /// What saving will do, while typing.
+  String get effect {
+    final n = parseCentavos(amount.text)!;
+    final change = (income ? n : -n) - e.cash;
+    return [
+      if (change == 0)
+        'Your cash stays the same.'
+      else
+        'Cash goes ${change > 0 ? 'up' : 'down'} by ${formatPesos(change.abs())}.',
+      if (limit != null && n < limit!)
+        '${formatPesos(limit! - n)} will still be ${income ? 'expected' : 'due'}.',
+      'The old entry stays in your history.',
+    ].join(' ');
+  }
+
+  Future<void> submit() async {
+    final wrong = problem;
+    if (wrong != null) return setState(() => error = wrong);
+    final n = parseCentavos(amount.text)!, name = title.text.trim();
+    setState(() => busy = true);
+    final ok = await widget.save(
+      (now) => now!.copy(
+        plan: now.plan.amend(
+          e.id,
+          today(),
+          amount: n,
+          title: name,
+          day: day,
+          income: income,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (ok) return closeSheet(context);
+    setState(() {
+      busy = false;
+      error = 'Could not save. Please retry.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    void typed(String _) => setState(() => error = null);
+    return ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.all(20),
+      children: [
+        sheetTitle(context, 'Correct entry'),
+        space,
+        if (limit != null) ...[
+          line('Payment for', e.title),
+          space,
+        ] else ...[
+          TextField(
+            controller: title,
+            maxLength: 50,
+            onChanged: typed,
+            decoration: const InputDecoration(labelText: 'Name'),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (name, value) in const [
+                ('Spent', false),
+                ('Received', true),
+              ])
+                ChoiceChip(
+                  label: Text(name),
+                  selected: income == value,
+                  onSelected: (_) => setState(() {
+                    income = value;
+                    error = null;
+                  }),
+                ),
+            ],
+          ),
+          space,
+        ],
+        amountField(amount, 'Amount', changed: typed),
+        space,
+        dateButton(
+          context,
+          day,
+          'Date',
+          false,
+          (d) => setState(() {
+            day = d;
+            error = null;
+          }),
+          past: true,
+        ),
+        space,
+        if (problem == null) note(context, effect),
+        if (error != null)
+          Text(
+            error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        space,
+        FilledButton(
+          onPressed: busy ? null : submit,
+          child: const Text('Save correction'),
         ),
       ],
     );

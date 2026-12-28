@@ -142,6 +142,20 @@ void main() {
       expect(back.plan.cash, 1450000);
       expect(back.plan.journal['reverse:a']!.reverses, 'a');
     });
+    test('a corrected payment and its links come back the same', () {
+      final before = sample(), first = open()..save(before);
+      final fixed = before.copy(
+        plan: before.plan.amend('b', today + 1, amount: 50000),
+      );
+      first
+        ..save(fixed)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(fixed), isTrue);
+      expect(again.plan.cash, before.plan.cash! + 50000);
+      final link = again.plan.journal.correctionOf('b')!;
+      expect((link.corrects, link.cash), ('b', -50000));
+    });
     test('names, amounts and SQL cannot be read from the file', () {
       open()
         ..save(sample())

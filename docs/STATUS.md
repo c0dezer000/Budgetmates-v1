@@ -32,6 +32,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 1.7 Twice-a-month pay in setup | Done, version 0.4.0. Tested on the PC, not on a phone |
 | 2.1 Design fixes | Done, version 0.5.1. The app icon is the logo on white, chosen by the owner. Every tab, sheet and the welcome screen follow the approved picture in light and dark. Drawn on the PC and checked at 320, 390 and 430 with large text. Not checked on a phone |
 | 2.2 Cash by date on Home (H01 in part, H02) | Done, version 0.6.0. Home draws cash by date. The breakdown switches between today, until payday and the month, lists every date with what is due and left, and names the first bill that breaks the buffer. Each row opens its bill or pay. Not checked on a phone |
+| 2.3 Activity search and correction (T01, T02, T05 in part) | Done, version 0.7.0. Search by name, amount or date, filters by kind and date, entries grouped by day, and a way to correct an entry. Not checked on a phone |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -88,6 +89,13 @@ How cash by date works:
 - The month runs to the end of the month the next payday is in, and counts reliable pay on its date. Safe to spend never does.
 - A payday without an amount cannot show the month. The app asks for the regular pay instead.
 - Dragging along the chart, longer ranges and what-if checks come with P07 in Phase 3. Accounts, reservations and goal progress on Home come with their own tasks.
+
+How corrections work:
+
+- Correcting an entry adds its undo, dated today, and a new entry with the ID `fix:` plus the old ID. Both are saved together. The database did not change.
+- A payment keeps its bill, name and direction, and cannot go above what was due. A cash correction can only be reversed.
+- Searching for an amount is off while amounts are hidden.
+- Activity shows 100 entries at a time. Filters by account, category and payment method come once those records exist. Receipt photos, notes and transfers are separate Phase 2 tasks. New entries are still dated today.
 
 ## Design differences that remain
 

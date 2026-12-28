@@ -8,14 +8,23 @@ Updated 28 December 2026. Current phase: 0, baseline. Work continues on the owne
 |---|---|
 | 0.1 Untouched first commit | Done. All 39 files match the originals by SHA-256 |
 | 0.2 Build plan, status, screen map | Done. All 63 screen codes have a phase |
-| 0.3 Install Flutter, Java and the Android command-line tools | In progress. Flutter 3.50.4 and Temurin 17 go in the `develop` folder of the user profile. The owner must accept the Android licences |
-| 0.4 Android folder and app ID `ph.budgetmates.app` | Not started. Needs 0.3 |
-| 0.5 Packages and lockfiles | Server half done: Prisma removed, ESLint 10, package-lock.json. App half not started |
-| 0.6 Format, strict checks, real-theme tests | Not started |
-| 0.7 CI file | Not started. The owner pushes, so CI is proven only after a push |
-| 0.8 Run on the owner's phone | Not started |
+| 0.3 Tools | Done on this PC, without Android Studio: Flutter 3.50.4, Temurin 17, Android platforms 36 and 37, NDK 28.2. The owner accepted the main Android SDK licence only |
+| 0.4 Android folder and app ID | Folder added with `ph.budgetmates.app`. First debug build started, result not yet recorded |
+| 0.5 Packages and lockfiles | Done. Prisma removed, ESLint 10, secure storage 11.2, material_ui, both lockfiles |
+| 0.6 Format, strict checks, real-theme tests | Done. Analyzer clean, 8 of 8 app tests pass |
+| 0.7 CI file | Written on `phase0/07-ci`. Its steps catch deliberate mistakes locally. Not proven on GitHub until pushed |
+| 0.8 Run on the owner's phone | Not started. Needs the phone |
 
-The Flutter app has still never been built, analyzed or tested.
+First test run: 7 of 8 failed. Six found a real bug, where Save used the amount from the last drawn frame instead of the one in the box. That is fixed. One used a wide test window that hid the welcome button, so the test now uses a phone size.
+
+## Design differences to fix at the start of Phase 2
+
+Seen in drawn screens, not yet on a phone:
+
+- Bills need separate white cards with the amount on the right. Activity, Planner and Goals need cards too.
+- The settings button needs its white circle, and the bottom bar should be white.
+- The purchase sheet needs its close button, red warning text, right-aligned amounts and outlined Close preview button.
+- The launcher icon is still Flutter's default.
 
 ## Setting up another device
 
@@ -42,7 +51,9 @@ The Flutter app has still never been built, analyzed or tested.
 
 ## Open problems
 
-The 11 known problems in BUILD-PLAN.md were all confirmed. Fixed so far: Git, the server lockfile and the npm audit warnings.
+In the Claude app on this PC, Java fails with "Unable to establish loopback connection" unless JAVA_TOOL_OPTIONS sets `-Djdk.net.unixdomain.tmpdir` to a short folder. Builds started here need it.
+
+The 11 known problems in BUILD-PLAN.md were all confirmed. Fixed so far: 10 (tests now use the real theme), 11 (npm audit and secure storage), and the Git, Android folder and lockfile parts of 1. There is no ios folder until Phase 7.
 
 Not tested: database/rehearsal.sql, which needs PostgreSQL (Release 2).
 

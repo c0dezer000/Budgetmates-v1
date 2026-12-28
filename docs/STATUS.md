@@ -192,6 +192,7 @@ The database is now version 8. Refunds, accounts, alert choices and the history 
 
 ## Notes for the next tasks
 
+- Dart packages now live in `C:\Users\jedfernandez\develop\pub-cache` (set `PUB_CACHE` to it). The usual folder under AppData is only visible inside the Claude app, which is why Codex could not run the Dart and Flutter tests before.
 - The phone blocks installs over USB, so the owner installs the app file from the Download folder. The integration test has not run on the phone for the same reason.
 - Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer.
 - A damaged plan now shows Retry and is never overwritten. Since 0.10.0 a backup can be restored from that screen.

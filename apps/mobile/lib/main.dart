@@ -565,7 +565,10 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               'History of changes',
               () => sheet(EditsSheet(widget.store, money)),
             ),
-            ('Help and privacy', () => sheet(const HelpSheet())),
+            (
+              'Help and privacy',
+              () => sheet(HelpSheet(() => sheet(const PolicySheet()))),
+            ),
           ],
         ),
       );

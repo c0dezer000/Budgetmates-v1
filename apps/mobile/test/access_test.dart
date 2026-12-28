@@ -33,13 +33,7 @@ MemoryRecords busy() {
 }
 
 void main() {
-  for (final (name, icon) in [
-    ('Home', Icons.home_outlined),
-    ('Activity', Icons.swap_horiz),
-    ('Planner', Icons.calendar_month_outlined),
-    ('Goals', Icons.flag_outlined),
-    ('Assistant', Icons.auto_awesome_outlined),
-  ]) {
+  for (final name in ['Home', 'Activity', 'Planner', 'Goals', 'Assistant']) {
     testWidgets('$name can be used by everyone', (t) async {
       await t.everySize(busy, () async {
         await t.tap(

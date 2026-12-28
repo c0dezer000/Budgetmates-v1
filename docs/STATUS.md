@@ -48,6 +48,8 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 3.3 Installment plans: total owed, needs per month, early payoff, late fees, last payment date (P02, P03, P04, P05, P06, X05) | Done, version 0.20.0. Matches the five plans of the brief (₱50,200). Tested on the PC, not on a phone |
 | 3.4 Look ahead and what-ifs, ways to recover, saving for big bills, keeping an item as a goal (P07, P08, T08, X06) | Done, version 0.21.0. Tested on the PC, not on a phone |
 | 3.5 Good times to buy, proof that all totals agree, and faster opening (K01, K06, Phase 8 stress tests) | Done, version 0.22.0. 300 made-up plans agree on every total. 10,000 entries load in under 0.3 seconds on the PC. Not built in Phase 3: saved comparisons, pausing a goal, resale value. Tested on the PC, not on a phone |
+| 4.1 Accessibility and speed: labels, button size and contrast on every tested screen in light and dark at 320, 390 and 430 with large text; ten years of entries (K05) | Done in tests, version 0.23.0. A real screen reader and a real phone are still to do |
+| 4.2 Release setup: privacy policy in the app, store text, release steps, tester tasks, signing setup (D05, D07, D11, D12, K08) | Prepared. The release build stops in Android's lint tool until Java 21 is installed. Without that one step it builds, unsigned. Key, store account, closed test and store text need the owner |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -103,7 +105,7 @@ How cash by date works:
 
 - The month runs to the end of the month the next payday is in, and counts reliable pay on its date. Safe to spend never does.
 - A payday without an amount cannot show the month. The app asks for the regular pay instead.
-- Dragging along the chart, longer ranges and what-if checks come with P07 in Phase 3. Accounts, reservations and goal progress on Home come with their own tasks.
+- Longer ranges and what-if checks are in Planner, under What if. Dragging along the chart is not built. Accounts, reservations and goal progress on Home come with their own tasks.
 
 How corrections work:
 
@@ -209,3 +211,19 @@ Not tested: database/rehearsal.sql, which needs PostgreSQL (Release 2).
 See the end of BUILD-PLAN.md. The owner pushes to GitHub by hand. The latest decision keeps Release 1 offline and adds receipt photos to Phase 2.
 
 The owner wants the project completed without unnecessary stops. The lead engineer proposed one Codex review at the end of Phase 0 instead of one per task. The owner has not confirmed this.
+
+How buying, goals and installments work:
+
+- Buying records the whole cost as spent once. What is paid later is owed to its own debt account, and each installment only pays that down. A repeated save changes nothing.
+- A goal's money is in its own account (`saved:goal-` plus the goal ID). It is out of the spending limit and still in the net worth. It moves only through the goal. Buying for a goal frees its money first and closes the goal.
+- The order of goals is saved (`goals.place`, database version 9). Planning them together saves nothing else.
+- Paying a plan off early is one entry (`payoff:` plus the debt). While it counts, later dates have nothing left to pay. Undoing it brings them back. Paying less than owed is not income, and paying more is a fee.
+- A plan whose dates do not add up to what is owed is pointed out, and no last payment date is claimed.
+- What-ifs never change the plan. Installments stay the same when bills are higher. Only the next pay is late.
+- The app has no internet permission. A test fails if that changes in our own manifest or code. Check the merged release manifest before every release.
+
+Gates that need the owner:
+
+- Phases 2 and 3 are built but not closed: no Codex review and no phone check yet.
+- Phase 4 needs Java 21, a signing key, a Play Console account and a closed test.
+- Phase 5 (accounts and couple sharing) must not start before Release 1, by the approved plan. It also needs a choice of server and a budget.

@@ -42,8 +42,7 @@ void main() {
     f.save(read.copy(plan: read.plan.spend('new', today(), 'Lunch', 5000)));
     final saved = clock.elapsedMilliseconds;
     f.close();
-    print('open $opened ms, save $saved ms');
-    expect(opened, lessThan(500));
-    expect(saved, lessThan(500));
+    expect(opened, lessThan(500), reason: 'opening');
+    expect(saved, lessThan(500), reason: 'saving');
   });
 }

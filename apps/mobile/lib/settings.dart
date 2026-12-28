@@ -9,7 +9,7 @@ import 'forms.dart';
 import 'style.dart';
 
 /// Shown in Help. A test keeps it the same as pubspec.yaml.
-const appVersion = '0.22.0';
+const appVersion = '0.23.0';
 
 /// Light, dark, or the same as the phone.
 class LookSheet extends StatelessWidget {
@@ -44,7 +44,9 @@ class LookSheet extends StatelessWidget {
 
 /// What the app does with money and data, in plain words.
 class HelpSheet extends StatelessWidget {
-  const HelpSheet({super.key});
+  /// Opens the full policy.
+  final VoidCallback policy;
+  const HelpSheet(this.policy, {super.key});
   @override
   Widget build(BuildContext context) => ListView(
     shrinkWrap: true,
@@ -79,8 +81,43 @@ class HelpSheet extends StatelessWidget {
         note(context, text),
       ],
       space,
+      OutlinedButton(onPressed: policy, child: const Text('Privacy policy')),
+      space,
       note(context, 'Version $appVersion', size: 13),
     ],
+  );
+}
+
+/// The privacy policy that comes with the app, so it can be read offline.
+class PolicySheet extends StatefulWidget {
+  const PolicySheet({super.key});
+  @override
+  State<PolicySheet> createState() => _PolicyState();
+}
+
+class _PolicyState extends State<PolicySheet> {
+  late final text = DefaultAssetBundle.of(context)
+      .loadString('assets/privacy.md');
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: text,
+    builder: (context, loaded) => ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.all(20),
+      children: [
+        sheetTitle(context, 'Privacy policy'),
+        for (final part in (loaded.data ?? '').split('\n'))
+          if (part.startsWith('## ')) ...[
+            space,
+            heading(part.substring(3), size: 16),
+          ] else if (part.trim().isNotEmpty && !part.startsWith('# '))
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: note(context, part.replaceFirst(RegExp('^- '), '• ')),
+            ),
+      ],
+    ),
   );
 }
 

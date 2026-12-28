@@ -1,5 +1,7 @@
 # Continue Budgetmates from the implemented personal UI
 
+**Start with [docs/BUILD-PLAN.md](docs/BUILD-PLAN.md).** It is the owner's approved plan and wins over this file. Current progress is in [docs/STATUS.md](docs/STATUS.md). Screen phases are in [docs/SCREEN-MAP.md](docs/SCREEN-MAP.md). The priority work and business limits below describe Codex's early version.
+
 Read README.md, Budgetmates-Context.md, GOAL.md and docs/cards. Preserve the visual direction and working personal flow. Treat planning examples as test data. Never seed a user, balance, institution, transaction or goal on first run. Do not connect the UI to the hardcoded demo endpoint. Inspect repository changes before merging.
 
 ## Source map

@@ -465,24 +465,131 @@ final class Plan {
     );
   }
 
-  /// Undoes an entry and keeps both in history. Its refunds are undone first.
+  /// Undoes an entry and keeps both in history.
+  ///
+  /// An installment purchase is undone as a whole, with the payments and the
+  /// running cost it added. A late fee also comes off its payment.
   Plan reverse(String id, Day day) {
-    if (refunded(id) > 0) throw ArgumentError('Undo its refund first');
-    if (!canReverse(id)) throw ArgumentError('Undo the early payment first');
-    return _with(journal.reverse(id, day));
+    if (journal.isReversed(id)) return this;
+    final problem = reverseProblem(id);
+    if (problem != null) throw ArgumentError(problem);
+    if (purchaseOf(id) case final p?) return _undoPurchase(p, day);
+    final undone = _with(journal.reverse(id, day));
+    return switch (journal[id]?.feeFor) {
+      final due? => undone._withoutFee(due, journal[id]!.amount),
+      null => undone,
+    };
+  }
+
+  /// The purchase or running plan that added its own payments, by any of its
+  /// entries.
+  String? purchaseOf(String entry) {
+    final id = Entry.root(entry), open = Entry.opening('debt:');
+    final own = id.startsWith(open)
+        ? id.substring(open.length)
+        : RegExp(r'^(.+)-(?:now|later)$').firstMatch(id)?[1];
+    return own != null &&
+            (_byId.containsKey('$own-due') || _byId.containsKey('$own-keep'))
+        ? own
+        : null;
+  }
+
+  /// What the purchase [p] added: payments of its debt, and its running cost.
+  bool _isFrom(String p, Schedule? s) =>
+      s != null &&
+      (s.id == '$p-due' || s.id == '$p-keep' || s.pays == 'debt:$p');
+
+  Iterable<Entry> _entriesOf(String p) => journal.active.where(
+    (e) =>
+        purchaseOf(e.id) == p ||
+        e.on('debt:$p') != 0 ||
+        (e.settles != null && _isFrom(p, _locate(e.settles!)?.$1)),
+  );
+
+  Plan _undoPurchase(String p, Day day) {
+    var j = journal;
+    for (final e in _entriesOf(p).toList()) {
+      j = j.reverse(e.id, day);
+    }
+    final next = Plan._(
+      opening,
+      buffer,
+      nextPayday,
+      List.unmodifiable([
+        for (final s in schedules)
+          switch (_isFrom(p, s) ? s.slots.firstOrNull : null) {
+            final first? => s.stoppingAt(first.key),
+            null => s,
+          },
+      ]),
+      j,
+      accounts,
+    );
+    final debt = account('debt:$p');
+    return debt == null || debt.archived
+        ? next
+        : next._swap(debt.archive(true));
+  }
+
+  /// The fee stays on a date that was later given another amount by hand.
+  Plan _withoutFee(String due, int fee) {
+    final (schedule, key) = _locate(due) ?? (null, '');
+    final slot = schedule?.find(key)?.slot;
+    if (slot == null) return this;
+    final usual = schedule!.changing(key, null).find(key)!.slot.amount;
+    return slot.amount - usual < fee
+        ? this
+        : _change(schedule, slot, slot.amount - fee, slot.day, slot.skipped);
   }
 
   /// Records an entry that a rule prepared.
   Plan post(Entry e) => _with(journal.post(e));
 
-  /// Whether the entry can be undone now. A payment of a debt that was paid
-  /// off later cannot, because that amount depended on it.
-  bool canReverse(String id) {
+  /// Whether the entry can be undone now.
+  bool canReverse(String id) => reverseProblem(id) == null;
+
+  /// What must be undone before this entry. Null when nothing.
+  String? reverseProblem(String id) {
+    final e = journal[id], p = purchaseOf(id);
+    if (refunded(id) > 0) return 'Reverse its refund first.';
+    if (e == null || e.paysOff != null) return null;
+    // An early payment depended on everything before it.
+    if (e.lines.any((l) => _closed.contains(l.account)) ||
+        _closed.contains('debt:$p')) {
+      return 'Reverse the early payment first.';
+    }
+    if (p != null) {
+      final all = _entriesOf(p).toList();
+      if (all.any((x) => x.settles != null || x.moves)) {
+        return 'Reverse the payments recorded for it first.';
+      }
+      if (all.any((x) => refunded(x.id) > 0)) {
+        return 'Reverse its refund first.';
+      }
+    }
+    if (e.feeFor case final due?) {
+      final o = occurrence(due);
+      if (o != null &&
+          settled(o) > _withoutFee(due, e.amount).occurrence(due)!.amount) {
+        return 'Reverse the payment that included this fee first.';
+      }
+    }
+    return null;
+  }
+
+  /// Whether [amend] can change the entry. A late fee and the amount owed on an
+  /// installment purchase have payments of their own that would not follow.
+  bool canAmend(String id) {
     final e = journal[id];
-    return refunded(id) == 0 &&
-        (e == null ||
-            e.paysOff != null ||
-            !e.lines.any((l) => _closed.contains(l.account)));
+    return e != null &&
+        e.reverses == null &&
+        !e.isCorrection &&
+        !e.moves &&
+        e.paysOff == null &&
+        e.refunds == null &&
+        e.feeFor == null &&
+        !(Account.isDebt(e.account) && purchaseOf(id) != null) &&
+        reverseProblem(id) == null;
   }
 
   /// What already came back from this spending.
@@ -497,6 +604,7 @@ final class Plan {
             e.arrives ||
             e.reverses != null ||
             journal.isReversed(id) ||
+            e.feeFor != null ||
             e.lines.last.account != 'expense'
         ? 0
         : e.amount - refunded(id);
@@ -562,13 +670,7 @@ final class Plan {
     ({Category? category, String? note})? details,
   }) {
     final e = journal[id];
-    if (e == null ||
-        e.reverses != null ||
-        e.isCorrection ||
-        e.moves ||
-        e.paysOff != null ||
-        e.refunds != null ||
-        !canReverse(id)) {
+    if (e == null || !canAmend(id)) {
       throw ArgumentError('This entry cannot be corrected: $id');
     }
     final name = (title ?? e.title).trim(), on = day ?? e.day;

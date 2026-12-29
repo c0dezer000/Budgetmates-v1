@@ -46,7 +46,11 @@ final class Dip {
 /// Pay counts only once it is recorded. From payday on, what has not arrived
 /// is not cash to count on. The same goes for the rest of a part payment.
 bool _notCounted(Plan plan, Occurrence pay, Day today) =>
-    pay.day <= today || plan.settled(pay) > 0;
+    !stillComing(plan, pay, today);
+
+/// Whether nothing of this pay arrived yet and its day is still ahead.
+bool stillComing(Plan plan, Occurrence pay, Day today) =>
+    pay.day > today && plan.settled(pay) == 0;
 
 /// Everything unpaid or still to come through [end].
 ({List<CashEvent> events, List<Occurrence> missedPay}) upcoming(

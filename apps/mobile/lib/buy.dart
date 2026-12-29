@@ -48,7 +48,7 @@ class _CompareState extends State<CompareSheet> {
   final last = TextEditingController(), down = TextEditingController();
   final running = TextEditingController();
   // Starts empty: a day filled in here is easy to miss and moves every payment.
-  final dueDay = TextEditingController();
+  final dueDay = TextEditingController(), keepDay = TextEditingController();
 
   /// Days from today until the purchase.
   int later = 0;
@@ -69,6 +69,7 @@ class _CompareState extends State<CompareSheet> {
     down,
     running,
     dueDay,
+    keepDay,
   ];
   @override
   void dispose() {
@@ -115,13 +116,21 @@ class _CompareState extends State<CompareSheet> {
     return (financed ? _offerProblem(cost) : null) ?? _dueProblem;
   }
 
+  bool get keeps => (parseCentavos(running.text) ?? 0) > 0;
+
+  /// Each cost has its own day. One day off can hide a day without cash.
   String? get _dueProblem {
-    final keeps = (parseCentavos(running.text) ?? 0) > 0;
-    if (!financed && !keeps && !_typed(dueDay)) return null;
-    final day = int.tryParse(dueDay.text.trim()) ?? 0;
-    return day < 1 || day > 31
-        ? 'Enter the day of the month it is due, from 1 to 31.'
-        : null;
+    int? day(TextEditingController c) => switch (int.tryParse(c.text.trim())) {
+      final n? when n >= 1 && n <= 31 => n,
+      _ => null,
+    };
+    if (keeps && day(keepDay) == null) {
+      return 'Enter the day the monthly cost is due, from 1 to 31.';
+    }
+    if ((financed || _typed(dueDay)) && day(dueDay) == null) {
+      return 'Enter the day of the month it is due, from 1 to 31.';
+    }
+    return null;
   }
 
   String? _offerProblem(int cost) {
@@ -143,8 +152,6 @@ class _CompareState extends State<CompareSheet> {
       _typed(count) || _typed(monthly) || _typed(last) || _typed(down);
 
   Purchase _purchase({required bool loan, required Day day}) {
-    // Only cash without a monthly cost has no due day, and never uses it.
-    final due = int.tryParse(dueDay.text.trim()) ?? day.dayOfMonth;
     final keep = parseCentavos(running.text) ?? 0;
     return Purchase(
       day: day,
@@ -155,11 +162,13 @@ class _CompareState extends State<CompareSheet> {
           ? (
               count: int.parse(count.text.trim()),
               amount: parseCentavos(monthly.text)!,
-              dueDay: due,
+              dueDay: int.parse(dueDay.text.trim()),
               finalAmount: _typed(last) ? parseCentavos(last.text) : null,
             )
           : null,
-      running: keep > 0 ? (amount: keep, dueDay: due) : null,
+      running: keep > 0
+          ? (amount: keep, dueDay: int.parse(keepDay.text.trim()))
+          : null,
     );
   }
 
@@ -428,6 +437,10 @@ class _CompareState extends State<CompareSheet> {
         'Monthly cost to keep it (optional)',
         changed: typed,
       ),
+      if (keeps) ...[
+        space,
+        wholeField(keepDay, 'Day the monthly cost is due', changed: typed),
+      ],
       space,
       heading('Installment offer (optional)', size: 18),
       space,

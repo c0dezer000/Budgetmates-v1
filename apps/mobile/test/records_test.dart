@@ -200,11 +200,28 @@ void main() {
         old.db.execute('ALTER TABLE schedules DROP COLUMN $c');
       }
       old.db.userVersion = 1;
+      // Version 0.3.0 did not mark its files.
+      old.db.execute('PRAGMA application_id = 0');
       old.close();
       final again = open().read()!;
       expect(again.sameAs(sample()), isTrue);
       expect(again.prefs.remind, isEmpty);
       expect(again.prefs.lock, isFalse);
+    });
+    test('an old plan opened once can never look like a new install', () {
+      // Only settings, as after setup without any bill.
+      final old = open()
+        ..save(Records('Test', Plan(opening: 1500000, buffer: 100000)));
+      old.db.execute('PRAGMA application_id = 0');
+      old.close();
+      open().close();
+      final harmed = open();
+      harmed.db.execute('DELETE FROM settings');
+      expect(harmed.read, throwsA(isA<RecordsProblem>()));
+    });
+    test('an empty file is still a new install', () {
+      open().close();
+      expect(open().read(), isNull);
     });
     test('a yearly bill comes back yearly', () {
       final base = sample();

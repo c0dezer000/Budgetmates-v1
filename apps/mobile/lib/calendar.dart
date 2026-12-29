@@ -257,9 +257,10 @@ class _CalendarViewState extends State<CalendarView> {
       Semantics(header: true, child: heading(dateLabel(d.day), size: 21)),
       const SizedBox(height: 6),
       if (d.closing case final closing?) ...[
-        if (past)
-          line('Cash at the end of the day', money(closing))
-        else ...[
+        if (past) ...[
+          line('Cash at the end of the day', money(closing)),
+          note(context, 'Leaves out entries you reversed since.'),
+        ] else ...[
           line(now ? 'Cash now' : 'Cash before', money(d.opening!)),
           if (d.events.isNotEmpty) line('Cash after', money(closing)),
         ],

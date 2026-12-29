@@ -218,6 +218,16 @@ void files() {
     }
   });
 
+  test('a second restore waits for the first', () async {
+    final file = await book.backup(password);
+    final first = book.stage(file, password, const Preferences());
+    await expectLater(book.stage(file, password, const Preferences()), problem);
+    await first;
+    await book.useStaged();
+    expect((await book.load())!.sameAs(sample()), isTrue);
+    await book.stage(file, password, const Preferences());
+  });
+
   test('delete removes photos and unfinished files too', () async {
     final file = await book.backup(password);
     await book.stage(file, password, const Preferences());
@@ -228,18 +238,27 @@ void files() {
     expect(await book.photos({'a'}), isEmpty);
   });
 
-  test('only pictures are cleared from the cache', () async {
-    final cache = Directory('${folder.path}/cache/x')
-      ..createSync(recursive: true);
-    for (final n in ['a.jpg', 'x/b.PNG', 'c.heic', 'keep.db', 'jpg.txt']) {
-      File('${cache.parent.path}/$n').writeAsStringSync('x');
+  test('no copy of a photo stays in the cache, whatever its type', () async {
+    final cache = Directory('${folder.path}/cache');
+    book.close();
+    book = RecordBook(File('${folder.path}/records.db'), secrets, cache: cache);
+    for (final clear in [book.clearTemp, book.erase]) {
+      Directory('${cache.path}/x').createSync(recursive: true);
+      for (final n in ['a.jpg', 'x/b.avif', 'x/no type', 'c.HEIC']) {
+        File('${cache.path}/$n').writeAsStringSync('x');
+      }
+      await clear();
+      expect(cache.listSync(), isEmpty);
     }
-    await clearPictures(cache.parent);
-    final left = cache.parent.listSync(recursive: true).whereType<File>();
-    expect(left.map((f) => f.uri.pathSegments.last).toSet(), {
-      'keep.db',
-      'jpg.txt',
-    });
+    expect(folder.listSync(recursive: true).whereType<File>(), isEmpty);
+  });
+
+  test('only the app\'s own cache is emptied', () async {
+    final other = File('${folder.path}/other.jpg')..writeAsStringSync('x');
+    await emptyCache(Directory('${folder.path}/none'));
+    await book.clearTemp();
+    expect(other.existsSync(), isTrue);
+    expect((await book.load())!.sameAs(sample()), isTrue);
   });
 
   test('photos are encrypted, saved once and removed alone', () async {

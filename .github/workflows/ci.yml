@@ -67,3 +67,14 @@ jobs:
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - run: flutter build apk --debug --no-pub
+      # Without a signing key, so the result cannot be installed or published.
+      # Not with --no-pub: the list of plugins from the debug build has one that
+      # is only for tests.
+      - run: flutter build appbundle --release
+      - run: git diff --exit-code pubspec.lock
+      - name: The release asks for no internet, camera or cloud backup
+        run: |
+          manifest=build/app/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+          grep -q 'package="ph.budgetmates.app"' "$manifest"
+          grep -q 'android:allowBackup="false"' "$manifest"
+          if grep -E 'android\.permission\.(INTERNET|CAMERA)' "$manifest"; then exit 1; fi

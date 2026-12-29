@@ -142,12 +142,13 @@ extension LoanMoney on Plan {
 
   /// Adds a late fee to the next payment of a plan.
   Plan addFee(String id, Day day, String debt, int fee) {
-    if (journal[id] != null) return this;
+    bool saved(Entry e) => e.feeFor != null && e.id.endsWith(':$id');
+    if (journal.entries.any(saved)) return this;
     final loan = loans(this).where((l) => l.account.id == debt).firstOrNull;
     final next = loan?.next;
     if (next == null || fee <= 0) throw ArgumentError('No payment to add to');
     return spend(
-      id,
+      Entry.feeOn(next.id, id),
       day,
       '${loan!.account.name} fee',
       fee,

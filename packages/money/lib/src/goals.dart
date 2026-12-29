@@ -1,5 +1,6 @@
 import 'account.dart';
 import 'day.dart';
+import 'forecast.dart';
 import 'plan.dart';
 import 'schedule.dart';
 
@@ -60,7 +61,7 @@ List<Day> paydaysBefore(Plan plan, Day today, Day end) => {
   for (final s in plan.schedules)
     if (s.flow == Flow.income && s.reliable)
       for (final o in s.through(end + -1))
-        if (o.day > today && plan.left(o) > 0) o.day,
+        if (stillComing(plan, o, today)) o.day,
 }.toList()..sort((a, b) => a.compareTo(b));
 
 /// When each gap is filled by saving [each] on every payday, in the order of

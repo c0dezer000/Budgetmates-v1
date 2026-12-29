@@ -31,6 +31,7 @@ MemoryRecords paid() => MemoryRecords(
 );
 
 const due = 'Day of the month it is due';
+const keepDay = 'Day the monthly cost is due';
 
 void main() {
   Future<void> compare(WidgetTester t, {String price = '20000'}) async {
@@ -66,10 +67,7 @@ void main() {
     await t.fill('Number of installments', '4');
     await t.fill('Each installment', '1100');
     // Today's date is never filled in for the person.
-    expect(
-      t.widget<TextField>(find.widgetWithText(TextField, due)).controller!.text,
-      '',
-    );
+    expect(t.widget<TextField>(fieldOf(due)).controller!.text, '');
     expect(
       find.text('Enter the day of the month it is due, from 1 to 31.'),
       findsOneWidget,
@@ -111,6 +109,7 @@ void main() {
     await offer(t);
     await t.fill('Down payment', '500');
     await t.fill('Monthly cost to keep it (optional)', '100');
+    await t.fill(keepDay, '9');
     await t.go('I took this plan');
     await t.go('Record purchase');
     expect(find.text('Enter what you bought.'), findsOneWidget);
@@ -167,14 +166,35 @@ void main() {
     await compare(t, price: '100');
     expect(find.text('I paid cash'), findsOneWidget);
     await t.fill('Monthly cost to keep it (optional)', '50');
-    expect(
-      find.text('Enter the day of the month it is due, from 1 to 31.'),
-      findsOneWidget,
-    );
-    await t.fill(due, '32');
+    const needed = 'Enter the day the monthly cost is due, from 1 to 31.';
+    expect(find.text(needed), findsOneWidget);
+    await t.fill(keepDay, '32');
+    expect(find.text(needed), findsOneWidget);
     expect(find.text('I paid cash'), findsNothing);
-    await t.fill(due, '5');
+    await t.fill(keepDay, '5');
     expect(find.text('I paid cash'), findsOneWidget);
+  });
+
+  testWidgets('installments and the cost to keep it have their own days', (
+    t,
+  ) async {
+    // The laptop of the brief: ₱4,200 on the 25th and ₱500 on the 27th.
+    final store = paid();
+    await t.open(store);
+    await compare(t, price: '45000');
+    await t.fill('Monthly cost to keep it (optional)', '500');
+    await t.fill(keepDay, '27');
+    await t.fill('Number of installments', '12');
+    await t.fill('Each installment', '4200');
+    await t.fill(due, '25');
+    await t.go('I took this plan');
+    await t.fill('What you bought', 'Laptop');
+    await t.go('Record purchase');
+    final [loan, keep] = store.value!.plan.schedules.skip(2).toList();
+    expect(loan.amount, 420000);
+    expect(loan.repeat.monthDays, [25]);
+    expect(keep.amount, 50000);
+    expect(keep.repeat.monthDays, [27]);
   });
 
   testWidgets('missing pay fits every size', (t) async {

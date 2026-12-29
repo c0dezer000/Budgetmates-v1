@@ -136,17 +136,26 @@ final class PurchaseCheck {
   bool? get safe => after?.dips.isEmpty;
 }
 
-/// Pay without an amount would make every later day look short.
-List<String> missingForLater(Plan plan) => [
-  ...missingFor(plan),
-  if (plan.nextPayday != null &&
-      !plan.schedules.any((s) => s.flow == Flow.income && s.reliable))
-    'pay amount',
-];
+/// Without any pay to come, no day past the next payday can be judged. Pay that
+/// ends on a known date is not missing.
+List<String> missingForLater(Plan plan, Day today) {
+  final entered = plan.nextPayday;
+  final known = plan.schedules.any(
+    (s) =>
+        s.flow == Flow.income &&
+        s.reliable &&
+        s.through(s.reach(today)).any((o) => stillComing(plan, o, today)),
+  );
+  return [
+    ...missingFor(plan),
+    if (!known)
+      entered != null && entered > today ? 'pay amount' : 'next payday',
+  ];
+}
 
 PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
   _notPast(today, p.day);
-  final missing = missingForLater(plan);
+  final missing = missingForLater(plan, today);
   if (missing.isNotEmpty) return PurchaseCheck._(missing, null, null);
   final end = p._end, before = forecast(plan, today, end)!;
   return PurchaseCheck._(const [], before, _with(before, p, end));
@@ -155,7 +164,7 @@ PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
 /// The first day, within [months], when buying never touches the buffer from
 /// that day on. Null when there is no such day, or when data is missing.
 Day? earliestSafeDay(Plan plan, Day today, Purchase p, {int months = 12}) {
-  if (missingForLater(plan).isNotEmpty) return null;
+  if (missingForLater(plan, today).isNotEmpty) return null;
   final last = today.addMonths(months);
   final all = forecast(plan, today, p.on(last)._end)!;
   for (var day = today; day <= last; day += 1) {
@@ -180,7 +189,7 @@ List<({Day from, Day to})> goodTimes(
   Purchase p,
   int days,
 ) {
-  if (missingForLater(plan).isNotEmpty) return const [];
+  if (missingForLater(plan, today).isNotEmpty) return const [];
   final all = forecast(plan, today, p.on(today + days)._end)!;
   final found = <({Day from, Day to})>[];
   Day? from;

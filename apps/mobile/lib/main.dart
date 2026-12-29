@@ -1143,7 +1143,8 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
     final due = e.settles == null ? null : plan.occurrence(e.settles!);
     final counts = e.reverses == null && !j.isReversed(e.id);
     final back = plan.refunded(e.id);
-    final whole = plan.canReverse(e.id) && e.refunds == null;
+    final wait = counts && back == 0 ? plan.reverseProblem(e.id) : null;
+    final bought = plan.purchaseOf(e.id) != null;
     details(
       e.title,
       e.amount,
@@ -1161,6 +1162,9 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
           '${money(back)} came back. To correct or reverse this entry, reverse its refund first.',
         if (e.refunds != null)
           'Refund for the ${money(j[e.refunds!]!.amount)} spent on ${dateLabel(j[e.refunds!]!.day)}.',
+        if (e.feeFor != null)
+          'A late fee on ${plan.account(e.account)!.name}. It was added to the next payment.',
+        ?wait,
         if (due != null)
           'For the ${due.schedule.flow == Flow.income ? 'pay expected' : 'bill due'} on ${dateLabel(due.day)}.',
         if (old != null)
@@ -1199,11 +1203,7 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
               child: const Text('Record a refund'),
             ),
           ],
-          if (counts &&
-              whole &&
-              !e.isCorrection &&
-              !e.moves &&
-              e.paysOff == null) ...[
+          if (counts && plan.canAmend(e.id)) ...[
             space,
             FilledButton(
               onPressed: () {
@@ -1217,7 +1217,11 @@ class _PaydayState extends State<Payday> with WidgetsBindingObserver {
       ),
       button: counts && plan.canReverse(e.id) ? 'Reverse entry' : null,
       question: 'Reverse this entry?',
-      warning: due == null
+      warning: bought
+          ? 'The whole purchase is undone: what you paid, what you still owe and its coming payments. No funds will move.'
+          : e.feeFor != null
+          ? 'The fee also comes off its payment. No funds will move.'
+          : due == null
           ? 'Your totals will update. No funds will move.'
           : e.arrives
           ? 'Cash will go back, and this pay will be expected again.'

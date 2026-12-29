@@ -51,11 +51,15 @@ final class RecordBook implements RecordStore {
 
   /// The key of the checked backup's new files.
   String? _staged;
-  RecordBook(this.file, this.secrets, {Directory? temp})
+  RecordBook(this.file, this.secrets, {Directory? temp, this.cache})
     : temp = temp ?? Directory('${file.path}.temp');
 
   /// Holds backups on their way in or out.
   final Directory temp;
+
+  /// The app's own cache, where the camera and gallery leave copies that are not
+  /// protected. Null where it could be shared with other programs.
+  final Directory? cache;
   late final photoFile = File('${file.path}.photos');
   File _new(File f) => File('${f.path}.new');
 
@@ -198,6 +202,25 @@ final class RecordBook implements RecordStore {
 
   @override
   Future<BackupInfo> stage(File from, String password, Preferences keep) async {
+    // Two at once would write to the same files.
+    if (_staging) {
+      throw const RecordsProblem('Another backup is still being opened');
+    }
+    _staging = true;
+    try {
+      return await _stage(from, password, keep);
+    } finally {
+      _staging = false;
+    }
+  }
+
+  bool _staging = false;
+
+  Future<BackupInfo> _stage(
+    File from,
+    String password,
+    Preferences keep,
+  ) async {
     await _dropStaged();
     // The old key is kept when there is one, so an unfinished restore never
     // locks the records that are still in use.
@@ -254,6 +277,7 @@ final class RecordBook implements RecordStore {
   @override
   Future<void> clearTemp() async {
     if (await temp.exists()) await temp.delete(recursive: true);
+    if (cache case final folder?) await emptyCache(folder);
   }
 
   static String _newKey() {
@@ -298,6 +322,7 @@ final class DeviceRecords implements RecordStore {
       File('${folder.path}/records.db'),
       DeviceSecrets(),
       temp: Directory('${cache.path}/budgetmates'),
+      cache: Platform.isAndroid || Platform.isIOS ? cache : null,
     );
   }
 
@@ -337,21 +362,19 @@ final class DeviceRecords implements RecordStore {
   @override
   Future<void> useStaged() async => (await _ready()).useStaged();
 
-  /// Also deletes the unprotected copies the camera and gallery leave.
   @override
-  Future<void> clearTemp() async {
-    await (await _ready()).clearTemp();
-    await clearPictures(await getTemporaryDirectory());
-  }
+  Future<void> clearTemp() async => (await _ready()).clearTemp();
 }
 
-/// Deletes every picture in the app's own cache [folder], and nothing else.
-Future<void> clearPictures(Directory folder) async {
-  final picture = RegExp(
-    r'\.(jpe?g|png|webp|gif|bmp|hei[cf])$',
-    caseSensitive: false,
-  );
-  await for (final f in folder.list(recursive: true, followLinks: false)) {
-    if (f is File && picture.hasMatch(f.path)) await f.delete();
+/// Deletes everything in the app's own cache [folder]. A copy of a photo can
+/// have any name or type, so nothing there is kept.
+Future<void> emptyCache(Directory folder) async {
+  if (!await folder.exists()) return;
+  await for (final f in folder.list(followLinks: false)) {
+    try {
+      await f.delete(recursive: true);
+    } on PathNotFoundException {
+      // Already gone, for example when two clean-ups meet.
+    }
   }
 }

@@ -98,6 +98,17 @@ final class Entry {
       ? id.substring(_off.length, id.lastIndexOf(':'))
       : null;
 
+  static const _late = 'fee:';
+
+  /// The ID of a late fee on the payment [due]. Undoing the fee also takes it
+  /// off that payment.
+  static String feeOn(String due, String id) => '$_late$due:$id';
+
+  /// The payment this late fee was added to.
+  String? get feeFor => id.startsWith(_late) && reverses == null
+      ? id.substring(_late.length, id.lastIndexOf(':'))
+      : null;
+
   static const longestNote = 200;
   static String? _clean(String? s) =>
       s == null || s.trim().isEmpty ? null : s.trim();
@@ -111,6 +122,14 @@ final class Entry {
   /// The entry this one replaces with the right details.
   String? get corrects =>
       id.startsWith(_fix) ? id.substring(_fix.length) : null;
+
+  /// The first entry that [id] corrects, through every correction.
+  static String root(String id) {
+    while (id.startsWith(_fix)) {
+      id = id.substring(_fix.length);
+    }
+    return id;
+  }
 
   int on(String account) =>
       lines.where((l) => l.account == account).fold(0, (n, l) => n + l.amount);

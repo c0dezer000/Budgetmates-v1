@@ -85,6 +85,45 @@ Widget note(BuildContext context, String text, {double size = 14}) => Text(
   ),
 );
 
+/// A field whose label moves above it when it is too long to fit inside, such as
+/// with large text on a small phone.
+class Labelled extends StatelessWidget {
+  final String label;
+
+  /// The width its icons take.
+  final double icons;
+
+  /// Builds the field with the label inside it, or with none.
+  final Widget Function(String? label) field;
+  const Labelled(this.label, this.field, {this.icons = 0, super.key});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final style = Theme.of(context).textTheme.bodyLarge!;
+      final text = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      // The field has 16 of padding and a border on both sides.
+      final fits = text.width <= box.maxWidth - 40 - icons;
+      text.dispose();
+      if (fits) return field(label);
+      return MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            note(context, label),
+            const SizedBox(height: 6),
+            field(null),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 class Brand extends StatelessWidget {
   const Brand({super.key});
   @override

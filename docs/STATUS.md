@@ -53,6 +53,7 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 4.3 Phone check of 0.23.0 with a backup and restore | Done on 29 December 2026 on the POCO X6 Pro, dark mode, test data. Updating from 0.3.0 kept the plan at ₱2,800. A backup was saved to Download and is not readable. A ₱100 expense gave ₱2,700, and restoring gave ₱2,800 with a newly encrypted records file. Ways to buy gave the right sums for ₱4,000 cash or 4 payments of ₱1,100. No app errors in the log. Not seen on the phone: Activity after the restore, a backup with photos, a second phone, goals, installment plans, What if?, reminders, app lock, camera and light mode |
 | 4.4 Fixes from the phone check | Done, version 0.23.1. Ways to buy and What if? say why pay is needed and have an Add pay button. What was typed stays, and the answer uses the new pay. The due day starts empty and is asked for when there is an installment offer or a monthly cost. Tested on the PC, not on a phone |
 | 4.5 Java 21 | Done on 29 December 2026. Temurin 21.0.13.1+2 is in `C:\Users\jedfernandez\develop`, checked against its official checksum. `flutter build appbundle --release` gives a 59.5 MB unsigned bundle with lint on and no internet permission. CI uses Java 21 too, which GitHub has not run yet. The release bundle has never run on a phone. Java 17 is still installed and no longer needed |
+| 4.6 Codex review of Phases 2 and 3 | Reviewed at be2ae2b. Nine of ten findings were real and are fixed in version 0.24.0, each with a test. One was rejected, with the reason below. Codex has not reviewed the fixes |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -191,13 +192,30 @@ The database is now version 8. Refunds, accounts, alert choices and the history 
 - Pull request 5 merged Phases 0 and 1 into `main` on December 28, 2026.
 - The rule on `main` requires a pull request and the checks server and app. The owner approved replacing the four old AI Workspace checks.
 
+What the Codex review changed in 4.6:
+
+- Undoing an installment purchase undoes all of it: the down payment, the debt, its coming payments and its running cost. Payments recorded for it must be undone first. The amount owed on it can no longer be corrected alone.
+- Undoing a late fee also takes it off its payment. The link is in the entry ID (`fee:<due date ID>:<id>`). Fees saved before 0.24.0 have no link, so undoing one leaves the payment as it was.
+- Save first no longer counts a payday whose pay was partly recorded.
+- Without any pay to come, checks past payday say "next payday" is missing. Pay that ends on a known date still counts as known.
+- Installments and the monthly cost each ask for their own due day.
+- A plan saved before 0.4.0 is marked when it is first opened, so losing its settings later never looks like a new install. If the settings were already lost before that first opening, the two cannot be told apart.
+- The app empties its whole cache folder at start, after adding photos and on delete, whatever type a photo copy has.
+- Long field labels move above the field when they do not fit. Every screen test now checks for cut-off labels with the phone's font, runs at 320 x 640 too, and fails on a missed tap.
+- Two restores cannot run at once.
+- CI also makes the unsigned release build and checks its final manifest. That build must not use `--no-pub` after a debug build.
+
+Rejected: "undo changes the cash shown for past days". An undo means the entry never happened, so past days leave it out, the same as a correction. History keeps both lines. Money that really came back is a refund, which counts on its own day. Planner now says that past days leave out reversed entries. A test holds this rule.
+
+A running cost that was split with "This and later dates" has a new ID, so undoing its purchase does not stop the later part.
+
 ## Notes for the next tasks
 
 - Dart packages now live in `C:\Users\jedfernandez\develop\pub-cache` (set `PUB_CACHE` to it). The usual folder under AppData is only visible inside the Claude app, which is why Codex could not run the Dart and Flutter tests before.
 - The phone blocks installs over USB, so the owner installs the app file from the Download folder. The integration test has not run on the phone for the same reason.
 - Home and the breakdown name a real cash shortfall "Cash short", apart from "Buffer gap". The purchase check keeps the approved "Buffer gap" with the lowest cash below it, and says "Cash short" when there is no buffer.
 - A damaged plan now shows Retry and is never overwritten. Since 0.10.0 a backup can be restored from that screen.
-- Release builds are still signed with the debug key. Phase 4 needs a real signing key, kept outside the repository. Never publish a release build before that.
+- Release builds are unsigned until a real signing key exists. They are never signed with the debug key. The key stays outside the repository.
 - The first phone test used ₱14,000 cash and a ₱0 buffer. The 0.3.0 test used the ₱15,000 and ₱1,000 of the plan.
 - The old app was uninstalled before 0.3.0 was installed, so its test plan was lost and the move from the first version could not be tried on the phone.
 - An independent calculation reproduced every answer in BUILD-PLAN.md that must always be right. The same answers are now shared JSON cases in `packages/money/cases`.
@@ -228,6 +246,6 @@ How buying, goals and installments work:
 
 Gates that need the owner:
 
-- Phases 2 and 3 are built but not closed: no Codex review yet, and only part of them was checked on the phone (4.3).
+- Phases 2 and 3 are built and reviewed, but not merged into main. Only part of them was checked on the phone (4.3).
 - Phase 4 needs a signing key, a Play Console account and a closed test.
 - Phase 5 (accounts and couple sharing) must not start before Release 1, by the approved plan. It also needs a choice of server and a budget.

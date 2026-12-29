@@ -8,6 +8,7 @@ import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
+import 'driver.dart' show fieldOf;
 import 'helpers.dart';
 
 /// Regular pay every two weeks, so results do not depend on the month.
@@ -83,7 +84,7 @@ extension on WidgetTester {
   }
 
   Future<void> fill(String label, String text) async {
-    await enterText(find.widgetWithText(TextField, label), text);
+    await enterText(fieldOf(label), text);
     await pumpAndSettle();
   }
 

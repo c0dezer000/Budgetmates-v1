@@ -41,7 +41,7 @@ int raised(int amount, int percent) => (amount * (100 + percent) + 99) ~/ 100;
   Day end,
   WhatIf w,
 ) {
-  final missing = missingForLater(plan);
+  final missing = missingForLater(plan, today);
   if (missing.isNotEmpty) return (missing: missing, forecast: null);
   final base = forecast(plan, today, end)!;
   final nextPay = base.events.where((e) => e.amount > 0).firstOrNull?.id;

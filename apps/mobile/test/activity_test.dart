@@ -6,6 +6,7 @@ import 'package:budgetmates/style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'driver.dart' show fieldOf;
 import 'helpers.dart';
 
 extension on WidgetTester {
@@ -49,7 +50,7 @@ extension on WidgetTester {
   }
 
   Future<void> search(String text) async {
-    await enterText(find.widgetWithText(TextField, 'Search activity'), text);
+    await enterText(fieldOf('Search activity'), text);
     await pumpAndSettle();
   }
 

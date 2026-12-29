@@ -23,7 +23,7 @@ List<Widget> stillMissing(
   VoidCallback addPay,
 ) => [
   note(context, 'Still missing in your plan: ${missing.join(', ')}.'),
-  if (missing.contains('pay amount')) ...[
+  if (missing.contains('pay amount') || missing.contains('next payday')) ...[
     const SizedBox(height: 8),
     note(
       context,
@@ -431,25 +431,31 @@ Widget amountField(
   TextEditingController text,
   String label, {
   ValueChanged<String>? changed,
-}) => TextField(
-  controller: text,
-  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-  onChanged: changed,
-  decoration: InputDecoration(
-    labelText: label,
-    prefixText: '₱ ',
-    hintText: '0.00',
+}) => Labelled(
+  label,
+  (label) => TextField(
+    controller: text,
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    onChanged: changed,
+    decoration: InputDecoration(
+      labelText: label,
+      prefixText: '₱ ',
+      hintText: '0.00',
+    ),
   ),
 );
 Widget wholeField(
   TextEditingController text,
   String label, {
   ValueChanged<String>? changed,
-}) => TextField(
-  controller: text,
-  onChanged: changed,
-  keyboardType: TextInputType.number,
-  decoration: InputDecoration(labelText: label),
+}) => Labelled(
+  label,
+  (label) => TextField(
+    controller: text,
+    onChanged: changed,
+    keyboardType: TextInputType.number,
+    decoration: InputDecoration(labelText: label),
+  ),
 );
 Widget dateButton(
   BuildContext context,

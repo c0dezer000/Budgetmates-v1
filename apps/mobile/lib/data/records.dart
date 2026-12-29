@@ -424,7 +424,9 @@ final class RecordFile {
         throw const RecordsProblem('The records are damaged');
       }
       _upgrade(db);
-      return RecordFile._(db);
+      final opened = RecordFile._(db);
+      opened._mark();
+      return opened;
     } on SqliteException {
       db.close();
       throw const RecordsProblem('The records could not be opened');
@@ -465,6 +467,15 @@ final class RecordFile {
 
   /// Marks a file that holds a plan. It is saved together with the plan.
   static const _holdsPlan = 0x424d5031;
+
+  /// Versions before 0.4.0 did not mark their files. Without the mark, a plan
+  /// that later loses its settings would look like a new install.
+  void _mark() {
+    if (db.select('SELECT 1 FROM settings').isNotEmpty &&
+        db.select('PRAGMA application_id').single.values.single == 0) {
+      db.execute('PRAGMA application_id = $_holdsPlan');
+    }
+  }
 
   /// A plan was saved here, but its settings are gone.
   bool get _lostSettings =>

@@ -160,30 +160,35 @@ class _ActivityListState extends State<ActivityList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          controller: search,
-          onChanged: (_) => change(() {}),
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            labelText: 'Search activity',
-            hintText: 'Name, amount or date',
-            prefixIcon: const Icon(Icons.search_rounded),
-            suffixIcon: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (search.text.isNotEmpty)
+        Labelled(
+          'Search activity',
+          icons: 72,
+          (label) => TextField(
+            controller: search,
+            onChanged: (_) => change(() {}),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              labelText: label,
+              hintText: 'Name, amount or date',
+              hintMaxLines: 2,
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (search.text.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Clear',
+                      onPressed: () => change(search.clear),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
                   IconButton(
-                    tooltip: 'Clear',
-                    onPressed: () => change(search.clear),
-                    icon: const Icon(Icons.close_rounded),
+                    tooltip: 'Filters',
+                    isSelected: filters,
+                    onPressed: () => setState(() => open = !open),
+                    icon: const Icon(Icons.filter_list_rounded),
                   ),
-                IconButton(
-                  tooltip: 'Filters',
-                  isSelected: filters,
-                  onPressed: () => setState(() => open = !open),
-                  icon: const Icon(Icons.filter_list_rounded),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -33,16 +33,33 @@ MemoryRecords busy() {
 }
 
 void main() {
-  for (final name in ['Home', 'Activity', 'Planner', 'Goals', 'Assistant']) {
+  for (final (i, name) in [
+    'Home',
+    'Activity',
+    'Planner',
+    'Goals',
+    'Assistant',
+  ].indexed) {
     testWidgets('$name can be used by everyone', (t) async {
       await t.everySize(busy, () async {
-        await t.tap(
-          find.descendant(
-            of: find.byType(NavigationBar),
-            matching: find.text(name),
-          ),
-        );
+        // Narrow phones only show the name of the open tab.
+        await t.tap(find.byType(NavigationDestination).at(i));
         await t.pumpAndSettle();
+        final bar = t.widget<NavigationBar>(find.byType(NavigationBar));
+        expect(bar.selectedIndex, i);
+        expect(
+          find.text(
+            const [
+              'Hello, Test',
+              'Search activity',
+              'Until payday',
+              'Laptop',
+              'Assistant',
+            ][i],
+            skipOffstage: false,
+          ),
+          findsWidgets,
+        );
       });
     });
   }

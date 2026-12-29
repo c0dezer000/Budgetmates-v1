@@ -8,6 +8,7 @@ import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
+import 'driver.dart' show fieldOf;
 import 'helpers.dart';
 
 /// Regular pay every two weeks, so results do not depend on the month.
@@ -51,7 +52,7 @@ extension on WidgetTester {
     double text = 1,
     Brightness mode = Brightness.light,
   }) async {
-    view.physicalSize = Size(width, 1200);
+    view.physicalSize = Size(width, 2000);
     view.devicePixelRatio = 1;
     addTearDown(view.reset);
     await pumpWidget(
@@ -83,7 +84,7 @@ extension on WidgetTester {
   }
 
   Future<void> fill(String label, String text) async {
-    await enterText(find.widgetWithText(TextField, label), text);
+    await enterText(fieldOf(label), text);
     await pumpAndSettle();
   }
 
@@ -95,7 +96,7 @@ extension on WidgetTester {
   }
 
   Future<void> planner() => go(Icons.calendar_month_outlined);
-  Future<void> activity() => go(Icons.swap_vert);
+  Future<void> activity() => go(Icons.swap_horiz);
   Future<void> home() => go(Icons.home_outlined);
 }
 
@@ -175,7 +176,7 @@ void main() {
     expect(store.value!.plan.cash, 2100000);
     expect(find.text('₱8,800'), findsOneWidget);
     expect(find.text('₱4,000'), findsOneWidget);
-    await tester.go('See breakdown  →');
+    await tester.go('See breakdown');
     expect(find.textContaining('not counted'), findsOneWidget);
   });
 
@@ -436,7 +437,10 @@ void main() {
     expect(find.text('Buffer gap ₱500'), findsOneWidget);
     expect(find.text('−₱400'), findsOneWidget);
     expect(
-      find.text('Lowest cash · ${dateLabel(today() + 11)}'),
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Lowest cash · ${dateLabel(today() + 11)}'),
+      ),
       findsOneWidget,
     );
     expect(

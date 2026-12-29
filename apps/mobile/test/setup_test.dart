@@ -5,6 +5,7 @@ import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Flow;
 
+import 'driver.dart' show fieldOf;
 import 'helpers.dart';
 
 extension on WidgetTester {
@@ -43,7 +44,7 @@ extension on WidgetTester {
   }
 
   Future<void> fill(String label, String value) async {
-    final field = find.widgetWithText(TextField, label);
+    final field = fieldOf(label);
     await show(field);
     await enterText(field, value);
     await pumpAndSettle();

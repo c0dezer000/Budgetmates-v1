@@ -52,7 +52,7 @@ void main() {
         await tester.tap(find.text('Save expense'));
         await tester.pumpAndSettle();
         expect(find.text('₱2,450'), findsOneWidget);
-        await tester.tap(find.byIcon(Icons.swap_vert));
+        await tester.tap(find.byIcon(Icons.swap_horiz));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Groceries'));
         await tester.pumpAndSettle();

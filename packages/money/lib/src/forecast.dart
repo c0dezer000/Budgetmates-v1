@@ -46,7 +46,11 @@ final class Dip {
 /// Pay counts only once it is recorded. From payday on, what has not arrived
 /// is not cash to count on. The same goes for the rest of a part payment.
 bool _notCounted(Plan plan, Occurrence pay, Day today) =>
-    pay.day <= today || plan.settled(pay) > 0;
+    !stillComing(plan, pay, today);
+
+/// Whether nothing of this pay arrived yet and its day is still ahead.
+bool stillComing(Plan plan, Occurrence pay, Day today) =>
+    pay.day > today && plan.settled(pay) == 0;
 
 /// Everything unpaid or still to come through [end].
 ({List<CashEvent> events, List<Occurrence> missedPay}) upcoming(
@@ -79,6 +83,18 @@ bool _notCounted(Plan plan, Occurrence pay, Day today) =>
   }
   events.sort(CashEvent.order);
   return (events: events, missedPay: missed);
+}
+
+/// One day with money going out or coming in.
+final class CashDay {
+  final Day day;
+  final int opening;
+
+  /// The least cash during the day, with bills paid before pay arrives.
+  final int lowest;
+  final int closing;
+  final List<CashEvent> events;
+  const CashDay(this.day, this.opening, this.lowest, this.closing, this.events);
 }
 
 /// Cash day by day from [today] through [end].
@@ -138,6 +154,38 @@ final class Forecast {
     lowestDay = lowDay;
     firstShort = short;
     dips = List.unmodifiable(found);
+  }
+
+  int get cashIn => events.fold(0, (n, e) => e.amount > 0 ? n + e.amount : n);
+  int get cashOut => events.fold(0, (n, e) => e.amount < 0 ? n - e.amount : n);
+  int get closing => opening + cashIn - cashOut;
+
+  /// Only the days on which something is due or expected.
+  late final List<CashDay> days = () {
+    final found = <CashDay>[];
+    var cash = opening;
+    for (var i = 0; i < events.length;) {
+      final day = events[i].day, start = cash, from = i;
+      var low = cash;
+      for (; i < events.length && events[i].day == day; i++) {
+        cash += events[i].amount;
+        if (cash < low) low = cash;
+      }
+      found.add(CashDay(day, start, low, cash, events.sublist(from, i)));
+    }
+    return List<CashDay>.unmodifiable(found);
+  }();
+
+  /// What first takes cash below the buffer. Null when nothing does, or when
+  /// cash is already below it today.
+  CashEvent? get firstCause {
+    var cash = opening;
+    if (cash < buffer) return null;
+    for (final e in events) {
+      cash += e.amount;
+      if (cash < buffer) return e;
+    }
+    return null;
   }
 
   Day? get firstBelowBuffer => dips.isEmpty ? null : dips.first.start;
@@ -200,8 +248,7 @@ Available availableUntilPayday(Plan plan, Day today, {Purchase? trying}) {
   Day? payday;
   for (final s in plan.schedules) {
     if (s.flow != Flow.income || !s.reliable) continue;
-    final far = today.addMonths(24);
-    for (final o in s.through(s.first > far ? s.first : far)) {
+    for (final o in s.through(s.reach(today))) {
       if (_notCounted(plan, o, today) || plan.left(o) == 0) continue;
       if (payday == null || o.day < payday) payday = o.day;
       break;
@@ -233,6 +280,35 @@ Available availableUntilPayday(Plan plan, Day today, {Purchase? trying}) {
   );
 }
 
+/// How far ahead to look.
+enum Span { today, payday, month }
+
+/// Cash by date, or the names of what is missing. Never a guess.
+///
+/// [Span.payday] leaves out the pay that arrives on payday. [Span.month] counts
+/// reliable pay on its date, through the end of the month the next payday is
+/// in. A payday without an amount cannot show the month.
+({List<String> missing, Forecast? forecast}) cashByDate(
+  Plan plan,
+  Day today,
+  Span span,
+) {
+  if (span == Span.today) {
+    return (missing: missingFor(plan), forecast: forecast(plan, today, today));
+  }
+  final a = availableUntilPayday(plan, today);
+  if (a.missing.isNotEmpty) return (missing: a.missing, forecast: null);
+  if (span == Span.payday) return (missing: const [], forecast: a.window);
+  final month = forecast(plan, today, a.payday!.monthEnd)!;
+  final entered = plan.nextPayday;
+  if (entered != null &&
+      entered > today &&
+      !month.events.any((e) => e.amount > 0 && e.day == entered)) {
+    return (missing: const ['pay amount'], forecast: null);
+  }
+  return (missing: const [], forecast: month);
+}
+
 /// What to show as unpaid: everything overdue, and the next one of each
 /// schedule, in date order.
 List<CashEvent> nextDue(Plan plan, Day today) =>
@@ -243,9 +319,9 @@ List<CashEvent> nextPay(Plan plan, Day today) =>
     _next(plan, today, (s) => s.flow == Flow.income);
 
 List<CashEvent> _next(Plan plan, Day today, bool Function(Schedule) wanted) {
-  final due = <CashEvent>[], far = today.addMonths(24);
+  final due = <CashEvent>[];
   for (final s in plan.schedules.where(wanted)) {
-    for (final o in s.through(s.first > far ? s.first : far)) {
+    for (final o in s.through(s.reach(today))) {
       final left = plan.left(o);
       if (left == 0) continue;
       final late = o.day < today;

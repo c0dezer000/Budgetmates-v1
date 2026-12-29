@@ -37,6 +37,9 @@ final class Day implements Comparable<Day> {
   int get month => _utc.month;
   int get dayOfMonth => _utc.day;
 
+  /// 0 for Sunday to 6 for Saturday.
+  int get weekday => (number + 4) % 7;
+
   Day operator +(int days) => Day._(number + days);
   bool operator <(Day other) => number < other.number;
   bool operator <=(Day other) => number <= other.number;
@@ -45,6 +48,8 @@ final class Day implements Comparable<Day> {
 
   /// The last day of its month.
   bool get endsMonth => (this + 1).dayOfMonth == 1;
+
+  Day get monthEnd => Day.clamped(year, month, 31);
 
   Day addMonths(int months) {
     final index = year * 12 + month - 1 + months;

@@ -1,0 +1,37 @@
+{
+  "about": "Several accounts. Only money that is free to spend counts as cash. Debt never adds cash.",
+  "today": "2027-01-02",
+  "plan": {
+    "opening": 1500000, "buffer": 100000, "nextPayday": "2027-01-15",
+    "schedules": [
+      {"id": "rent", "name": "Rent", "flow": "bill", "amount": 600000, "first": "2027-01-05"},
+      {"id": "visa", "name": "Visa bill", "flow": "bill", "amount": 200000, "first": "2027-01-10", "pays": "debt:v"}
+    ]
+  },
+  "cases": [
+    {"name": "money already counted in cash is not counted twice", "ask": "available", "do": [{"account": "cash:b", "balance": 900000, "counted": true}],
+     "expect": {"available": 600000, "cash": 1500000, "balances": {"cash": 600000, "cash:b": 900000}, "worth": [1500000, 0, 0, 1500000]}},
+    {"name": "money not counted yet adds to cash", "ask": "available", "do": [{"account": "cash:b", "balance": 900000, "counted": false}],
+     "expect": {"available": 1500000, "cash": 2400000}},
+    {"name": "savings never raise what can be spent", "ask": "available", "do": [{"account": "saved:s", "balance": 5000000, "counted": false}],
+     "expect": {"available": 600000, "cash": 1500000, "worth": [1500000, 5000000, 0, 6500000]}},
+    {"name": "savings that were counted as cash lower it", "ask": "available", "do": [{"account": "saved:s", "balance": 200000, "counted": true}],
+     "expect": {"available": 400000, "cash": 1300000, "worth": [1300000, 200000, 0, 1500000]}},
+    {"name": "a debt lowers net worth, not cash", "ask": "available", "do": [{"account": "debt:v", "balance": 300000, "counted": false}],
+     "expect": {"available": 600000, "cash": 1500000, "balances": {"debt:v": -300000}, "worth": [1500000, 0, 300000, 1200000]}},
+    {"name": "moving between spendable accounts changes no total", "ask": "available", "do": [{"account": "cash:b", "balance": 0, "counted": false}, {"transfer": "cash", "to": "cash:b", "id": "t", "amount": 700000}],
+     "expect": {"available": 600000, "cash": 1500000, "balances": {"cash": 800000, "cash:b": 700000}}},
+    {"name": "moving into savings lowers cash, and undo brings it back", "ask": "available", "do": [{"account": "saved:s", "balance": 0, "counted": false}, {"transfer": "cash", "to": "saved:s", "id": "t", "amount": 100000}, {"reverse": "t"}],
+     "expect": {"available": 600000, "entries": 2, "balances": {"saved:s": 0}}},
+    {"name": "buying on a card uses no cash and adds debt", "ask": "available", "do": [{"account": "debt:v", "balance": 0, "counted": false}, {"spend": "e", "amount": 50000, "from": "debt:v"}],
+     "expect": {"available": 600000, "cash": 1500000, "worth": [1500000, 0, 50000, 1450000]}},
+    {"name": "paying the card bill lowers cash and debt together", "ask": "available", "do": [{"account": "debt:v", "balance": 300000, "counted": false}, {"settle": "visa@2027-01-10", "id": "p", "amount": 200000}],
+     "expect": {"available": 600000, "cash": 1300000, "left": {"visa@2027-01-10": 0}, "worth": [1300000, 0, 100000, 1200000]}},
+    {"name": "a bill paid from savings is paid without using cash", "ask": "available", "do": [{"account": "saved:s", "balance": 700000, "counted": false}, {"settle": "rent@2027-01-05", "id": "p", "amount": 600000, "from": "saved:s"}],
+     "expect": {"available": 1200000, "cash": 1500000, "left": {"rent@2027-01-05": 0}, "balances": {"saved:s": 100000}}},
+    {"name": "a corrected balance changes only that account", "ask": "available", "do": [{"account": "cash:b", "balance": 100000, "counted": true}, {"balance": "cash:b", "id": "c", "actual": 150000}],
+     "expect": {"available": 650000, "cash": 1550000, "balances": {"cash": 1400000, "cash:b": 150000}}},
+    {"name": "a corrected debt is what is owed", "ask": "available", "do": [{"account": "debt:v", "balance": 300000, "counted": false}, {"balance": "debt:v", "id": "c", "actual": 250000}],
+     "expect": {"available": 600000, "worth": [1500000, 0, 250000, 1250000]}}
+  ]
+}

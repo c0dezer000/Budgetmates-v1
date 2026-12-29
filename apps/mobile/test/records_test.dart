@@ -7,6 +7,7 @@ import 'package:budgetmates/data/record_book.dart';
 import 'package:budgetmates/data/records.dart';
 import 'package:budgetmates/format.dart' as format;
 import 'package:budgetmates/main.dart';
+import 'package:budgetmates/style.dart' show Horizon;
 import 'package:budgetmates_money/budgetmates_money.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show Icons, TextField, UniqueKey;
@@ -99,6 +100,10 @@ final firstVersion = firstPlan(
   ],
 );
 
+/// The amount on the main card. The lowest cash can be the same number.
+Finder safeToSpend(String amount) =>
+    find.descendant(of: find.byType(Horizon), matching: find.text(amount));
+
 void main() {
   late Directory folder;
   late File file;
@@ -136,6 +141,278 @@ void main() {
       expect(back.sameAs(sample()), isTrue);
       expect(back.plan.cash, 1450000);
       expect(back.plan.journal['reverse:a']!.reverses, 'a');
+    });
+    test('a corrected payment and its links come back the same', () {
+      final before = sample(), first = open()..save(before);
+      final fixed = before.copy(
+        plan: before.plan.amend('b', today + 1, amount: 50000),
+      );
+      first
+        ..save(fixed)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(fixed), isTrue);
+      expect(again.plan.cash, before.plan.cash! + 50000);
+      final link = again.plan.journal.correctionOf('b')!;
+      expect((link.corrects, link.cash), ('b', -50000));
+    });
+    test('reminders and app lock come back the same', () {
+      final next = sample().copy(
+        prefs: const Preferences(remind: {3, 0}, remindAt: 1110, lock: true),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.prefs.remind, {0, 3});
+      expect((again.prefs.remindAt, again.prefs.lock), (1110, true));
+    });
+    test('the order of goals survives a reopen', () {
+      final first = sample();
+      final trip = Goal('t', 'Trip', 500000, Day(2027, 9, 1));
+      open()
+        ..save(first.copy(goals: [...first.goals, trip]))
+        ..save(first.copy(goals: [trip, ...first.goals]))
+        ..close();
+      expect(open().read()!.goals.map((g) => g.name), ['Trip', 'Laptop']);
+    });
+    test('records from before reminders open with both off', () {
+      final old = open()..save(sample());
+      for (final c in ['remind', 'remind_at', 'app_lock']) {
+        old.db.execute('ALTER TABLE settings DROP COLUMN $c');
+      }
+      old.db.execute('ALTER TABLE goals DROP COLUMN place');
+      old.db.execute('ALTER TABLE schedules DROP COLUMN every_months');
+      old.db.execute('DROP TABLE edits');
+      old.db.execute('ALTER TABLE settings DROP COLUMN look');
+      old.db.execute('ALTER TABLE settings DROP COLUMN checklist');
+      old.db.execute('DROP TABLE accounts');
+      old.db.execute('DROP TABLE inbox');
+      old.db.execute('ALTER TABLE entries DROP COLUMN refunds');
+      old.db.execute('ALTER TABLE schedules DROP COLUMN gross');
+      old.db.execute('ALTER TABLE settings DROP COLUMN backed_up');
+      old.db.execute('ALTER TABLE schedules DROP COLUMN pays');
+      for (final c in ['category', 'note']) {
+        old.db.execute('ALTER TABLE entries DROP COLUMN $c');
+      }
+      for (final c in ['stop', 'changes']) {
+        old.db.execute('ALTER TABLE schedules DROP COLUMN $c');
+      }
+      old.db.userVersion = 1;
+      // Version 0.3.0 did not mark its files.
+      old.db.execute('PRAGMA application_id = 0');
+      old.close();
+      final again = open().read()!;
+      expect(again.sameAs(sample()), isTrue);
+      expect(again.prefs.remind, isEmpty);
+      expect(again.prefs.lock, isFalse);
+    });
+    test('an old plan opened once can never look like a new install', () {
+      // Only settings, as after setup without any bill.
+      final old = open()
+        ..save(Records('Test', Plan(opening: 1500000, buffer: 100000)));
+      old.db.execute('PRAGMA application_id = 0');
+      old.close();
+      open().close();
+      final harmed = open();
+      harmed.db.execute('DELETE FROM settings');
+      expect(harmed.read, throwsA(isA<RecordsProblem>()));
+    });
+    test('an empty file is still a new install', () {
+      open().close();
+      expect(open().read(), isNull);
+    });
+    test('a yearly bill comes back yearly', () {
+      final base = sample();
+      final next = base.copy(
+        plan: base.plan.addSchedule(
+          Schedule(
+            id: 'year',
+            name: 'Insurance',
+            flow: Flow.bill,
+            amount: 5,
+            first: today,
+            repeat: Repeat.monthly([2], every: 12),
+          ),
+        ),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.schedules.last.repeat.everyMonths, 12);
+    });
+    test('every change is written down once and cannot be edited', () {
+      final base = sample();
+      final file = open()..save(base);
+      expect(file.edits().first.action, 'Plan created');
+      final before = file.edits().length;
+      // Reading an alert, or saving the same again, changes no plan.
+      file
+        ..save(base)
+        ..save(base.copy(inbox: {'x': (read: true, until: null)}));
+      expect(file.edits(), hasLength(before));
+      final next = base.copy(
+        prefs: base.prefs.copy(lock: true),
+        plan: base.plan
+            .withSettings(buffer: 200000, nextPayday: base.plan.nextPayday)
+            .rename('cash', 'Wallet')
+            .spend('new', today, 'Lunch', 35000)
+            .stopAt('loan@${base.plan.schedules[1].first}'),
+      );
+      file.save(next);
+      final added = file.edits().take(file.edits().length - before);
+      expect(
+        [for (final e in added) (e.action, e.subject, e.field)],
+        [
+          ('Settings changed', 'Plan settings', 'Buffer'),
+          ('Settings changed', 'Reminders, lock and backup', 'App lock'),
+          ('Account changed', 'Wallet', 'Name'),
+          ('Bill changed', 'Zebra monitor', 'Stopped from'),
+          ('Expense recorded', 'Lunch', 'Amount'),
+          ('Expense recorded', 'Lunch', 'Date'),
+        ],
+      );
+      final buffer = added.first;
+      expect(
+        (buffer.before, buffer.after, buffer.money),
+        ('100000', '200000', true),
+      );
+      for (final sql in ['DELETE FROM edits', 'UPDATE edits SET after = 1']) {
+        expect(() => file.db.execute(sql), throwsA(isA<SqliteException>()));
+      }
+      // A refused save writes nothing down either.
+      final count = file.edits().length;
+      expect(() => file.save(base), problem);
+      expect(file.edits(), hasLength(count));
+      file.close();
+      expect(open().edits(), hasLength(count));
+    });
+    test('refunds, gross pay and alert choices come back the same', () {
+      final day = Day.parse('2027-01-03'), base = sample();
+      final next = base.copy(
+        prefs: base.prefs.copy(backedUp: day),
+        inbox: {
+          'late:x': (read: true, until: null),
+          'gap:y': (read: false, until: day),
+        },
+        plan: base.plan
+            .spend('s', day, 'Shoes', 900)
+            .refund('r', 's', day, 400)
+            .addSchedule(
+              Schedule(
+                id: 'g',
+                name: 'Pay',
+                flow: Flow.income,
+                amount: 5,
+                gross: 9,
+                first: day,
+                reliable: false,
+              ),
+            ),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final file = open(), again = file.read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.refunded('s'), 400);
+      expect(again.inbox['gap:y'], (read: false, until: day));
+      expect(again.prefs.backedUp, day);
+      // Choices about old alerts can go, unlike history.
+      file.save(again.copy(inbox: {}));
+      expect(file.read()!.inbox, isEmpty);
+    });
+    test('accounts come back the same and cannot be dropped', () {
+      const bank = Account(
+        'cash:b',
+        'BPI',
+        AccountKind.bank,
+        digits: '1234',
+        archived: true,
+      );
+      final base = sample();
+      final next = base.copy(
+        plan: base.plan
+            .addAccount(
+              const Account('debt:v', 'Visa', AccountKind.credit),
+              Day.parse('2027-01-03'),
+              balance: 5,
+            )
+            .rename('cash', 'Wallet')
+            .addAccount(bank.archive(false), Day.parse('2027-01-03'))
+            .archive('cash:b', true)
+            .addSchedule(
+              Schedule(
+                id: 'visa',
+                name: 'Visa',
+                flow: Flow.bill,
+                amount: 5,
+                first: Day.parse('2027-02-03'),
+                pays: 'debt:v',
+              ),
+            ),
+      );
+      final file = open()..save(next);
+      expect(() => file.save(base), problem);
+      file.close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.accounts.map((a) => a.name), ['Wallet', 'Visa', 'BPI']);
+      expect(again.plan.account('cash:b')!.archived, isTrue);
+      expect(again.plan.netWorth.owed, 5);
+    });
+    test('categories and notes come back the same and stay fixed', () {
+      final next = sample().copy(
+        plan: sample().plan.spend(
+          'n',
+          Day.parse('2027-01-03'),
+          'Snack',
+          500,
+          category: Category.food,
+          note: 'With Ana',
+        ),
+      );
+      final file = open()..save(next);
+      expect(
+        () => file.db.execute("UPDATE entries SET note = 'x'"),
+        throwsA(isA<Exception>()),
+      );
+      file.close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      final e = again.plan.journal['n']!;
+      expect((e.category, e.note), (Category.food, 'With Ana'));
+    });
+    test('changed, skipped and stopped dates come back the same', () {
+      final day = Day.parse('2027-01-05');
+      Plan add(Plan p, String id) => p.addSchedule(
+        Schedule(
+          id: id,
+          name: id,
+          flow: Flow.bill,
+          amount: 600000,
+          first: day,
+          repeat: Repeat.monthly([5]),
+        ),
+      );
+      final next = sample().copy(
+        plan: add(add(sample().plan, 'x'), 'y')
+            .changeDate('x@2027-02-05', amount: 550000, day: Day(2027, 2, 9))
+            .skip('x@2027-01-05')
+            .stopAt('y@2027-02-05'),
+      );
+      open()
+        ..save(next)
+        ..close();
+      final again = open().read()!;
+      expect(again.sameAs(next), isTrue);
+      expect(again.plan.occurrence('x@2027-01-05'), isNull);
+      final feb = again.plan.occurrence('x@2027-02-05')!;
+      expect((feb.amount, feb.day), (550000, Day(2027, 2, 9)));
+      expect(again.plan.occurrence('y@2027-02-05'), isNull);
     });
     test('names, amounts and SQL cannot be read from the file', () {
       open()
@@ -213,7 +490,7 @@ void main() {
     test('records that do not add up are never shown', () {
       final f = open()..save(sample());
       f.db.execute(
-        "INSERT INTO entries VALUES (99, 'q', '2027-01-02', 'q', NULL, NULL)",
+        "INSERT INTO entries (seq, id, day, title, settles, reverses) VALUES (99, 'q', '2027-01-02', 'q', NULL, NULL)",
       );
       f.db.execute("INSERT INTO lines VALUES ('q', 0, 'cash', 5)");
       expect(f.read, problem);
@@ -460,19 +737,19 @@ void main() {
     }
 
     var book = await start();
-    expect(find.text('₱2,800'), findsOneWidget);
+    expect(safeToSpend('₱2,800'), findsOneWidget);
     await tester.tap(find.text('Expense'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Lunch');
     await tester.enterText(find.byType(TextField).last, '350');
     await tester.tap(find.text('Save expense'));
     await settle();
-    expect(find.text('₱2,450'), findsOneWidget);
+    expect(safeToSpend('₱2,450'), findsOneWidget);
     book.close();
 
     book = await start();
-    expect(find.text('₱2,450'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.swap_vert));
+    expect(safeToSpend('₱2,450'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.swap_horiz));
     await tester.pumpAndSettle();
     expect(find.text('Lunch'), findsOneWidget);
     book.close();

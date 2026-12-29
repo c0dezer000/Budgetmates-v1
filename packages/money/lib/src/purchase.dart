@@ -1,5 +1,8 @@
+import 'account.dart';
+import 'journal.dart';
 import 'day.dart';
 import 'forecast.dart';
+import 'goals.dart';
 import 'plan.dart';
 import 'schedule.dart';
 
@@ -85,6 +88,13 @@ final class Purchase {
   /// The extra cost of installments over the cash price.
   int get premium => paid - fees - price;
 
+  Iterable<Schedule> get _loan =>
+      _schedules.where((s) => s.flow == Flow.installment);
+
+  /// The days of the first and last installment.
+  Day? get firstPayment => _loan.firstOrNull?.slots.first.day;
+  Day? get lastPayment => _loan.firstOrNull?.slots.last.day;
+
   /// Everything it costs to buy and keep for [months].
   /// Installments due later still count.
   int totalOver(int months) => paid + (running?.amount ?? 0) * months;
@@ -126,17 +136,26 @@ final class PurchaseCheck {
   bool? get safe => after?.dips.isEmpty;
 }
 
-/// Pay without an amount would make every later day look short.
-List<String> _missingFor(Plan plan) => [
-  ...missingFor(plan),
-  if (plan.nextPayday != null &&
-      !plan.schedules.any((s) => s.flow == Flow.income && s.reliable))
-    'pay amount',
-];
+/// Without any pay to come, no day past the next payday can be judged. Pay that
+/// ends on a known date is not missing.
+List<String> missingForLater(Plan plan, Day today) {
+  final entered = plan.nextPayday;
+  final known = plan.schedules.any(
+    (s) =>
+        s.flow == Flow.income &&
+        s.reliable &&
+        s.through(s.reach(today)).any((o) => stillComing(plan, o, today)),
+  );
+  return [
+    ...missingFor(plan),
+    if (!known)
+      entered != null && entered > today ? 'pay amount' : 'next payday',
+  ];
+}
 
 PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
   _notPast(today, p.day);
-  final missing = _missingFor(plan);
+  final missing = missingForLater(plan, today);
   if (missing.isNotEmpty) return PurchaseCheck._(missing, null, null);
   final end = p._end, before = forecast(plan, today, end)!;
   return PurchaseCheck._(const [], before, _with(before, p, end));
@@ -145,18 +164,45 @@ PurchaseCheck checkPurchase(Plan plan, Day today, Purchase p) {
 /// The first day, within [months], when buying never touches the buffer from
 /// that day on. Null when there is no such day, or when data is missing.
 Day? earliestSafeDay(Plan plan, Day today, Purchase p, {int months = 12}) {
-  if (_missingFor(plan).isNotEmpty) return null;
+  if (missingForLater(plan, today).isNotEmpty) return null;
   final last = today.addMonths(months);
   final all = forecast(plan, today, p.on(last)._end)!;
   for (var day = today; day <= last; day += 1) {
-    final trial = p.on(day);
-    // A dip that is over before the purchase has another cause.
-    final dips = _with(all, trial, trial._end).dips;
-    if (dips.every((d) => d.recovered != null && d.recovered! < day)) {
-      return day;
-    }
+    if (_fits(all, p.on(day))) return day;
   }
   return null;
+}
+
+/// Whether buying keeps the buffer from that day on. A dip that is over before
+/// the purchase has another cause.
+bool _fits(Forecast all, Purchase p) => _with(
+  all,
+  p,
+  p._end,
+).dips.every((d) => d.recovered != null && d.recovered! < p.day);
+
+/// The stretches of days, up to [days] ahead, when buying is safe. Empty when
+/// there are none, or when data is missing.
+List<({Day from, Day to})> goodTimes(
+  Plan plan,
+  Day today,
+  Purchase p,
+  int days,
+) {
+  if (missingForLater(plan, today).isNotEmpty) return const [];
+  final all = forecast(plan, today, p.on(today + days)._end)!;
+  final found = <({Day from, Day to})>[];
+  Day? from;
+  for (var i = 0; i <= days + 1; i++) {
+    final day = today + i, good = i <= days && _fits(all, p.on(day));
+    if (good) {
+      from ??= day;
+    } else if (from != null) {
+      found.add((from: from, to: day + -1));
+      from = null;
+    }
+  }
+  return found;
 }
 
 Forecast _with(Forecast base, Purchase p, Day end) => Forecast.of(
@@ -171,4 +217,73 @@ Forecast _with(Forecast base, Purchase p, Day end) => Forecast.of(
 
 void _notPast(Day today, Day day) {
   if (day < today) throw ArgumentError('Choose today or a later day');
+}
+
+/// Records a real purchase with [id], exactly once.
+///
+/// The whole cost is spent today. What is paid later is owed to a new account,
+/// so the installments only pay that down and are never counted twice.
+Plan buy(
+  Plan plan,
+  String id,
+  String name,
+  Purchase p, {
+  String account = Account.main,
+  Category? category,
+}) {
+  final debt = Account('debt:$id', name, AccountKind.credit);
+  if (plan.journal['$id-now'] != null || plan.account(debt.id) != null) {
+    return plan;
+  }
+  final now = (p.installments == null ? p.price : p.down) + p.fees;
+  final later = p.paid - now;
+  var next = plan;
+  if (now > 0) {
+    next = next.spend(
+      '$id-now',
+      p.day,
+      name,
+      now,
+      account: account,
+      category: category,
+    );
+  }
+  if (later > 0) {
+    next = next
+        .addAccount(debt, p.day)
+        .spend(
+          '$id-later',
+          p.day,
+          name,
+          later,
+          account: debt.id,
+          category: category,
+        );
+  }
+  for (final s in p._schedules) {
+    final loan = s.flow == Flow.installment;
+    next = next.addSchedule(
+      Schedule(
+        id: loan ? '$id-due' : '$id-keep',
+        name: loan ? name : '$name running cost',
+        flow: s.flow,
+        amount: s.amount,
+        first: s.repeat.firstAfter(p.day + -1),
+        repeat: s.repeat,
+        times: s.times,
+        finalAmount: s.finalAmount,
+        pays: loan ? debt.id : null,
+      ),
+    );
+  }
+  return next;
+}
+
+/// How much to put aside on each payday to have [price] by [day]. Null when no
+/// reliable pay with an amount comes before it.
+({int paydays, int each})? saveFirst(Plan plan, Day today, int price, Day day) {
+  final paydays = paydaysBefore(plan, today, day).length;
+  return paydays == 0
+      ? null
+      : (paydays: paydays, each: (price + paydays - 1) ~/ paydays);
 }

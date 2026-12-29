@@ -1,0 +1,40 @@
+{
+  "about": "Installment plans that were already running, from the brief.",
+  "today": "2027-01-02",
+  "plan": {
+    "opening": 1500000, "buffer": 100000,
+    "schedules": [
+      {"id": "pay", "name": "Pay", "flow": "income", "amount": 1500000, "first": "2027-01-15", "repeat": {"monthly": [1, 15]}}
+    ]
+  },
+  "cases": [
+    {"name": "no plans", "ask": "loans", "expect": {"owed": 0, "months": [], "free": "2027-01-02"}},
+    {"name": "five plans", "ask": "loans",
+      "do": [
+        {"loan": "monitor", "first": "2027-01-10", "amount": 220000, "times": 4},
+        {"loan": "laz", "first": "2027-01-16", "amount": 150000, "times": 6},
+        {"loan": "tiktok", "first": "2027-01-18", "amount": 80000, "times": 3},
+        {"loan": "card", "first": "2027-01-22", "amount": 300000, "times": 8},
+        {"loan": "appliance", "first": "2027-01-24", "amount": 120000, "times": 5}
+      ],
+      "expect": {"owed": 5020000, "months": [870000, 870000, 870000, 790000, 570000, 450000, 300000, 300000], "free": "2027-08-22", "worth": [1500000, 0, 5020000, -3520000]}},
+    {"name": "a different last payment", "ask": "loans", "do": [{"loan": "phone", "first": "2027-01-31", "amount": 100000, "times": 3, "last": 50050}],
+      "expect": {"owed": 250050, "months": [100000, 100000, 50050], "free": "2027-03-31"}},
+    {"name": "paying lowers what is owed, not the net worth", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"settle": "tv-due@2027-01-10", "id": "p", "amount": 40000}],
+      "expect": {"owed": 260000, "months": [60000, 100000, 100000], "worth": [1460000, 0, 260000, 1200000]}},
+    {"name": "a late fee joins the next payment", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"fee": "tv", "id": "f", "amount": 5000}],
+      "expect": {"owed": 305000, "months": [105000, 100000, 100000], "worth": [1500000, 0, 305000, 1195000]}},
+    {"name": "undoing a late fee takes it off the payment", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"fee": "tv", "id": "f", "amount": 5000}, {"reverse": "fee:tv-due@2027-01-10:f"}],
+      "expect": {"owed": 300000, "months": [100000, 100000, 100000], "worth": [1500000, 0, 300000, 1200000]}},
+    {"name": "undoing a plan ends its payments", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"fee": "tv", "id": "f", "amount": 5000}, {"reverse": "open:debt:tv"}],
+      "expect": {"cash": 1500000, "owed": 0, "months": [], "free": "2027-01-02", "worth": [1500000, 0, 0, 1500000]}},
+    {"name": "paid off early for less", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"payOff": "tv", "id": "x", "amount": 270000}],
+      "expect": {"cash": 1230000, "owed": 0, "months": [], "free": "2027-01-02", "worth": [1230000, 0, 0, 1230000], "left": {"tv-due@2027-01-10": 0}}},
+    {"name": "paid off early with a fee", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"payOff": "tv", "id": "x", "amount": 310000}],
+      "expect": {"cash": 1190000, "owed": 0, "worth": [1190000, 0, 0, 1190000]}},
+    {"name": "undoing the early payment brings every date back", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"payOff": "tv", "id": "x", "amount": 270000}, {"reverse": "payoff:debt:tv:x"}],
+      "expect": {"cash": 1500000, "owed": 300000, "months": [100000, 100000, 100000], "entries": 3}},
+    {"name": "a late fee joins the next payment", "ask": "loans", "do": [{"loan": "tv", "first": "2027-01-10", "amount": 100000, "times": 3}, {"fee": "tv", "id": "f", "amount": 5000}, {"fee": "tv", "id": "f", "amount": 5000}],
+      "expect": {"cash": 1500000, "owed": 305000, "months": [105000, 100000, 100000]}}
+  ]
+}

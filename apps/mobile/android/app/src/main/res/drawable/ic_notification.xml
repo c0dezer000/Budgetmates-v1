@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo in one colour. Android tints it, and the bars are see-through. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+    <group android:translateX="2.5" android:translateY="1">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M8,1H19A8,8 0 0 1 27,9V11A8,8 0 0 1 26,14H8A9,9 0 0 0 1.5,16A8,8 0 0 1 0,11V9A8,8 0 0 1 8,1ZM8,6H18A2,2 0 0 1 18,10H8A2,2 0 0 1 8,6Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M8,16H23A8,8 0 0 1 31,24V25A8,8 0 0 1 23,33H8A8,8 0 0 1 0,25V24A8,8 0 0 1 8,16ZM8,22.5H20A2,2 0 0 1 20,26.5H8A2,2 0 0 1 8,22.5Z" />
+    </group>
+</vector>

@@ -1,0 +1,39 @@
+{
+  "about": "One month of the planner. Each day is [cash before, lowest, cash after]. Null means it cannot be known yet.",
+  "today": "2027-01-02",
+  "plan": {
+    "opening": 1500000,
+    "buffer": 100000,
+    "schedules": [
+      {"id": "pay", "name": "Salary", "flow": "income", "amount": 1500000, "first": "2027-01-15", "repeat": {"monthly": [1, 15]}},
+      {"id": "rent", "name": "Rent", "flow": "bill", "amount": 600000, "first": "2027-01-05", "repeat": {"monthly": [5]}},
+      {"id": "food", "name": "Essentials", "flow": "bill", "amount": 300000, "first": "2027-01-12", "repeat": {"monthly": [12, 20]}},
+      {"id": "save", "name": "Protected savings", "flow": "savings", "amount": 500000, "first": "2027-01-26", "repeat": {"monthly": [26]}}
+    ]
+  },
+  "cases": [
+    {"name": "each day of this month", "ask": "calendar", "month": "2027-01-01",
+     "expect": {"count": 31, "missing": null, "cash": {"2027-01-01": null, "2027-01-02": [1500000, 1500000, 1500000], "2027-01-05": [1500000, 900000, 900000],
+       "2027-01-06": [900000, 900000, 900000], "2027-01-15": [600000, 600000, 2100000], "2027-01-31": [1300000, 1300000, 1300000]},
+       "due": {"2027-01-05": ["rent@2027-01-05"], "2027-01-06": [], "2027-01-15": ["pay@2027-01-15"]}}},
+    {"name": "a later month carries the cash over", "ask": "calendar", "month": "2027-02-01",
+     "expect": {"count": 28, "cash": {"2027-02-01": [1300000, 1300000, 2800000], "2027-02-28": [2600000, 2600000, 2600000]}}},
+    {"name": "past days use what was recorded", "ask": "calendar", "month": "2027-01-01",
+     "do": [{"spend": "lunch", "amount": 350000}, {"amend": "lunch", "amount": 35000}],
+     "expect": {"cash": {"2027-01-02": [1465000, 1465000, 1465000]}, "recorded": {"2027-01-02": ["fix:lunch"]}}},
+    {"name": "overdue bills count today, and late pay waits on its own day", "ask": "calendar", "month": "2027-01-01",
+     "plan": {"opening": 500000, "buffer": 0, "schedules": [
+       {"id": "net", "name": "Internet", "flow": "bill", "amount": 150000, "first": "2026-12-20", "repeat": "once"},
+       {"id": "pay", "name": "Pay", "flow": "income", "amount": 900000, "first": "2027-01-01", "repeat": {"monthly": [1]}}]},
+     "expect": {"cash": {"2027-01-02": [500000, 350000, 350000]}, "due": {"2027-01-02": ["net@2026-12-20"]}, "waiting": {"2027-01-01": ["pay@2027-01-01"], "2027-01-02": []}}},
+    {"name": "cash is unknown from a payday without an amount", "ask": "calendar", "month": "2027-01-01",
+     "plan": {"opening": 500000, "buffer": 0, "nextPayday": "2027-01-15", "schedules": [{"id": "net", "name": "Internet", "flow": "bill", "amount": 150000, "first": "2027-01-20", "repeat": "once"}]},
+     "expect": {"missing": "pay amount", "knownUntil": "2027-01-14", "cash": {"2027-01-14": [500000, 500000, 500000], "2027-01-15": null, "2027-01-20": null}, "due": {"2027-01-20": ["net@2027-01-20"]}}},
+    {"name": "without a payday only today is known", "ask": "calendar", "month": "2027-01-01",
+     "plan": {"opening": 500000, "buffer": 0, "schedules": [{"id": "net", "name": "Internet", "flow": "bill", "amount": 150000, "first": "2027-01-02", "repeat": "once"}]},
+     "expect": {"missing": "next payday", "knownUntil": "2027-01-02", "cash": {"2027-01-02": [500000, 350000, 350000], "2027-01-03": null}}},
+    {"name": "cash stops being known after the month of the last pay", "ask": "calendar", "month": "2027-02-01",
+     "plan": {"opening": 500000, "buffer": 0, "schedules": [{"id": "pay", "name": "Pay", "flow": "income", "amount": 900000, "first": "2027-01-15", "repeat": "once"}]},
+     "expect": {"missing": "next payday", "knownUntil": "2027-01-31", "cash": {"2027-02-01": null}}}
+  ]
+}

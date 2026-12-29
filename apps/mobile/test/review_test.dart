@@ -11,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'helpers.dart';
 
 /// A phone whose records cannot be opened.
-class BrokenRecords implements RecordStore {
+class BrokenRecords extends MemoryRecords {
   @override
   Future<Records?> load() async =>
       throw const RecordsProblem('The records are damaged');
@@ -181,7 +181,7 @@ void main() {
     await tap(find.text('Record full payment today'));
     expect(store.value!.plan.cash, 900000);
     expect(find.text('₱8,000'), findsOneWidget);
-    await tap(find.byIcon(Icons.swap_vert));
+    await tap(find.byIcon(Icons.swap_horiz));
     await tap(find.text('Rent'));
     await tap(find.text('Reverse entry'));
     expect(find.textContaining('unpaid bill will be restored'), findsOneWidget);

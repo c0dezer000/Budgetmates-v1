@@ -49,9 +49,10 @@ The owner put the v3 handoff first and the Codex review of Phase 0 later. Releas
 | 3.4 Look ahead and what-ifs, ways to recover, saving for big bills, keeping an item as a goal (P07, P08, T08, X06) | Done, version 0.21.0. Tested on the PC, not on a phone |
 | 3.5 Good times to buy, proof that all totals agree, and faster opening (K01, K06, Phase 8 stress tests) | Done, version 0.22.0. 300 made-up plans agree on every total. 10,000 entries load in under 0.3 seconds on the PC. Not built in Phase 3: saved comparisons, pausing a goal, resale value. Tested on the PC, not on a phone |
 | 4.1 Accessibility and speed: labels, button size and contrast on every tested screen in light and dark at 320, 390 and 430 with large text; ten years of entries (K05) | Done in tests, version 0.23.0. A real screen reader and a real phone are still to do |
-| 4.2 Release setup: privacy policy in the app, store text, release steps, tester tasks, signing setup (D05, D07, D11, D12, K08) | Prepared. The release build stops in Android's lint tool until Java 21 is installed. Without that one step it builds, unsigned. Key, store account, closed test and store text need the owner |
+| 4.2 Release setup: privacy policy in the app, store text, release steps, tester tasks, signing setup (D05, D07, D11, D12, K08) | Prepared. The release build passes with every check on since Java 21 was installed (4.5). It is unsigned. Key, store account, closed test and store text need the owner |
 | 4.3 Phone check of 0.23.0 with a backup and restore | Done on 29 December 2026 on the POCO X6 Pro, dark mode, test data. Updating from 0.3.0 kept the plan at ₱2,800. A backup was saved to Download and is not readable. A ₱100 expense gave ₱2,700, and restoring gave ₱2,800 with a newly encrypted records file. Ways to buy gave the right sums for ₱4,000 cash or 4 payments of ₱1,100. No app errors in the log. Not seen on the phone: Activity after the restore, a backup with photos, a second phone, goals, installment plans, What if?, reminders, app lock, camera and light mode |
 | 4.4 Fixes from the phone check | Done, version 0.23.1. Ways to buy and What if? say why pay is needed and have an Add pay button. What was typed stays, and the answer uses the new pay. The due day starts empty and is asked for when there is an installment offer or a monthly cost. Tested on the PC, not on a phone |
+| 4.5 Java 21 | Done on 29 December 2026. Temurin 21.0.13.1+2 is in `C:\Users\jedfernandez\develop`, checked against its official checksum. `flutter build appbundle --release` gives a 59.5 MB unsigned bundle with lint on and no internet permission. CI uses Java 21 too, which GitHub has not run yet. The release bundle has never run on a phone. Java 17 is still installed and no longer needed |
 
 What the engine does: permanent IDs, balanced entries, linked undo, cash correction, repeating pay and bills, part payments, installments, a dated forecast past payday, purchase checks and the earliest safe day. Every answer in BUILD-PLAN.md is in `packages/money/cases` as JSON, so a later server can be held to the same results.
 
@@ -176,7 +177,7 @@ The database is now version 8. Refunds, accounts, alert choices and the history 
 
 ## Setting up another device
 
-1. Install Git, Node 24 or later, Flutter 3.50.4, and either Android Studio or Java 17 with the Android command-line tools. The owner accepts the Android licences. `flutter doctor` must show no Android problems.
+1. Install Git, Node 24 or later, Flutter 3.50.4, and either Android Studio or Java 21 with the Android command-line tools. The owner accepts the Android licences. `flutter doctor` must show no Android problems.
 2. Clone with `git clone -c core.autocrlf=false <repository URL>`, so line endings stay as committed.
 3. Start from `main`, on a new branch for each task.
 4. Set the Git name and email for this repository. A clone does not carry them.
@@ -228,5 +229,5 @@ How buying, goals and installments work:
 Gates that need the owner:
 
 - Phases 2 and 3 are built but not closed: no Codex review yet, and only part of them was checked on the phone (4.3).
-- Phase 4 needs Java 21, a signing key, a Play Console account and a closed test.
+- Phase 4 needs a signing key, a Play Console account and a closed test.
 - Phase 5 (accounts and couple sharing) must not start before Release 1, by the approved plan. It also needs a choice of server and a budget.

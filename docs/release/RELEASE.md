@@ -4,7 +4,7 @@ Rules were checked on December 29, 2026. Check them again in Play Console before
 
 ## Before the first release
 
-1. **Java 21.** `flutter build appbundle --release` stops in Android's lint tool with Java 17 (`List.removeLast` is missing). Debug builds are fine. Do not switch the check off.
+1. **Java 21.** Installed on the build PC. Set `JAVA_HOME` to it. `flutter build appbundle --release` stops in Android's lint tool with Java 17 (`List.removeLast` is missing). Debug builds are fine. Do not switch the check off.
 2. **Signing key.** The owner makes it and keeps it. Keep two copies away from this computer. Never put it in Git, a chat or a test. Create `apps/mobile/android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Git ignores that file. Without it the build is unsigned and cannot be installed.
 3. **Developer account.** Google charges a one-time fee. A new personal account must run a closed test with at least 12 people who stay for 14 days in a row before it can publish.
 4. **Forms in Play Console.**
